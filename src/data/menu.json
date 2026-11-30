@@ -46,11 +46,11 @@
      "de": "Swish Roll",
      "en": "",
      "note": null,
-     "de_desc": "Avo · Mango · Surimi · Flambierter Lachs · Sauce · Jalapeno · Sesam",
-     "en_desc": "Avo · Mango · Surimi · Flambéed salmon · Sauce · Jalapeno · Sesame",
+     "de_desc": "Avocado · Mango · Surimi · Flambierter Lachs · Sauce · Sesam · Rote Tobikko · Zwiebeln",
+     "en_desc": "Avocado · Mango · Surimi · Flambéed salmon · Sauce · Sesame · Red tobikko · Onion",
      "cook": "Flambéed",
      "veg": "",
-     "spicy": true,
+     "spicy": false,
      "pick": false,
      "photo": "roll-swi",
      "prices": [
@@ -93,10 +93,10 @@
      ]
     },
     {
-     "key": "Mix Big Roll",
+     "key": "Hausmix Roll",
      "section": "Hiraya Fusion Rolls",
-     "de": "Mix Big Roll",
-     "en": "",
+     "de": "Hausmix Roll",
+     "en": "House Mix Roll",
      "note": null,
      "de_desc": "Lachs · Tuna · Mango · Avocado · Sauce · Sesam",
      "en_desc": "Salmon · Tuna · Mango · Avocado · Sauce · Sesame",
@@ -265,14 +265,14 @@
      ]
     },
     {
-     "key": "Vip Roll",
+     "key": "Ebi Roll",
      "section": "Hiraya Fusion Rolls",
-     "de": "VIP Roll",
+     "de": "Ebi Roll",
      "en": "",
      "note": null,
-     "de_desc": "Karotten · Avocado · Gurke · Jakobsmuscheln · Sauce",
-     "en_desc": "Carrots · Avocado · Cucumber · Scallops · Sauce",
-     "cook": "Raw",
+     "de_desc": "Avocado · Gurke · Surimi · Crevetten · Sauce",
+     "en_desc": "Avocado · Cucumber · Surimi · Shrimp · Sauce",
+     "cook": "Cooked",
      "veg": "V",
      "spicy": false,
      "pick": false,
@@ -281,23 +281,23 @@
       {
        "de": "4 Stk",
        "en": "4 pcs",
-       "chf": "11.00"
+       "chf": "11.50"
       },
       {
        "de": "8 Stk",
        "en": "8 pcs",
-       "chf": "22.00"
+       "chf": "22.50"
       }
      ]
     },
     {
-     "key": "Kiwi Rainbow Uramaki",
+     "key": "Fruity Uramaki",
      "section": "Hiraya Fusion Rolls",
-     "de": "Kiwi Rainbow Uramaki",
+     "de": "Fruity Uramaki",
      "en": "",
      "note": null,
-     "de_desc": "Apfel · Avocado · Karotten · Pistazie · Kiwi · Gurke · Sauce",
-     "en_desc": "Apple · Avocado · Carrots · Pistachio · Kiwi · Cucumber · Sauce",
+     "de_desc": "Apfel · Avocado · Kiwi · Gurke · Mango · Sauce",
+     "en_desc": "Apple · Avocado · Kiwi · Cucumber · Mango · Sauce",
      "cook": "Cooked",
      "veg": "V",
      "spicy": false,
@@ -312,7 +312,7 @@
       {
        "de": "8 Stk",
        "en": "8 pcs",
-       "chf": "21.00"
+       "chf": "20.50"
       }
      ]
     },
@@ -351,9 +351,9 @@
    "page": "1/2",
    "items": [
     {
-     "key": "Mix Sushi 2",
+     "key": "Combi 2",
      "section": "Sushi Set Menu",
-     "de": "Mix Sushi 2",
+     "de": "Combi 2",
      "en": "",
      "note": null,
      "de_desc": "4 Uramaki (California, Rainbow Lachs) · 4 Nigiri (2 Lachs, Ebi, Thun) · 6 Hosomaki (3 Lachs, Avo Maki)",
@@ -445,30 +445,9 @@
      "page": "2/2",
      "items": [
       {
-       "key": "Mix Sushi 1",
+       "key": "Combi 3",
        "section": "Sushi Set Menu",
-       "de": "Mix Sushi 1",
-       "en": "",
-       "note": null,
-       "de_desc": "4 Uramaki (California, Rainbow Lachs) · 3 Nigiri (Lachs, Ebi, Thun) · 6 Hosomaki (Lachs, Avo Maki)",
-       "en_desc": "4 Uramaki (California, Rainbow Salmon) · 3 Nigiri (Salmon, Ebi, Tuna) · 6 Hosomaki (Salmon, Avocado Maki)",
-       "cook": "",
-       "veg": "",
-       "spicy": false,
-       "pick": false,
-       "photo": "",
-       "prices": [
-        {
-         "de": "",
-         "en": "",
-         "chf": "22.00"
-        }
-       ]
-      },
-      {
-       "key": "Mix Sushi Nr 3",
-       "section": "Sushi Set Menu",
-       "de": "Mix Sushi 3",
+       "de": "Combi 3",
        "en": "",
        "note": null,
        "de_desc": "8 Uramaki (4 California, 4 Rainbow Lachs) · 4 Stk Lachs-Sashimi · 6 Hosomaki (3 Avo und 3 Lachs Maki)",
@@ -487,16 +466,16 @@
        ]
       },
       {
-       "key": "Hana Mix (Kein Roher Fisch)",
+       "key": "Nuru Mix (kein roher Fisch)",
        "section": "Sushi Set Menu",
-       "de": "Hana Mix",
+       "de": "Nuru Mix",
        "en": "",
        "note": [
         "kein roher Fisch",
         "no raw fish"
        ],
-       "de_desc": "4 Stk California · 4 Stk Tuna-mousse · 2 Stk Gurken Maki · 2 Stk Avocado Maki · 1 Stk Inari Nigiri · 1 Stk Tamago Nigiri",
-       "en_desc": "4 pcs California · 4 pcs Tuna mousse · 2 pcs Cucumber Maki · 2 pcs Avocado Maki · 1 pc Inari Nigiri · 1 pc Tamago Nigiri",
+       "de_desc": "4 Stk California · 4 Stk Tuna-mousse · 3 Stk Gurken Maki · 3 Stk Avocado Maki · 1 Stk Inari Nigiri · 1 Stk Tamago Nigiri",
+       "en_desc": "4 pcs California · 4 pcs Tuna mousse · 3 pcs Cucumber Maki · 3 pcs Avocado Maki · 1 pc Inari Nigiri · 1 pc Tamago Nigiri",
        "cook": "",
        "veg": "",
        "spicy": false,
@@ -776,8 +755,8 @@
        "de": "Gunkan",
        "en": "",
        "note": null,
-       "de_desc": "Spicy Lachs · Spicy Tuna · Roter Kaviar · Wakame · Krabbe oder Muschel",
-       "en_desc": "Spicy Salmon · Spicy Tuna · Red caviar · Wakame · Crab or shellfish",
+       "de_desc": "Spicy Lachs · Spicy Tuna · Roter Kaviar · Wakame · Krabbe",
+       "en_desc": "Spicy Salmon · Spicy Tuna · Red caviar · Wakame · Crab",
        "cook": "Raw",
        "veg": "",
        "spicy": true,
@@ -856,32 +835,6 @@
          "de": "4 Stk",
          "en": "4 pcs",
          "chf": "14.00"
-        }
-       ]
-      },
-      {
-       "key": "Lachs Ikura",
-       "section": "Specials",
-       "de": "Lachs Ikura",
-       "en": "Salmon Ikura",
-       "note": null,
-       "de_desc": "Lachs",
-       "en_desc": "Salmon",
-       "cook": "",
-       "veg": "",
-       "spicy": false,
-       "pick": false,
-       "photo": "",
-       "prices": [
-        {
-         "de": "2 Stk",
-         "en": "2 pcs",
-         "chf": "9.00"
-        },
-        {
-         "de": "4 Stk",
-         "en": "4 pcs",
-         "chf": "18.00"
         }
        ]
       }
