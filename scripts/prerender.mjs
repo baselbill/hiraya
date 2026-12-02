@@ -15,26 +15,26 @@ const HREFLANG = [
 
 const META = {
   de: {
-    title: 'Hiraya - Asian Fusion Sushi in Binningen bei Basel',
-    description: 'Hiraya - Asian Fusion Sushi in Binningen bei Basel: Fusion-Sushi und Poke Bowls von Chef Gher. Bestellen über Just Eat und Uber Eats.',
+    title: 'Hiraya - Asian Fusion Sushi in Binningen',
+    description: 'Hiraya - Asian Fusion Sushi in Binningen: Fusion-Sushi und Poke Bowls von Chef Gher. Bestellen über Just Eat und Uber Eats.',
     imageAlt: 'Hiraya, Paradiesstrasse 2A, Binningen',
     locale: 'de_CH',
   },
   en: {
-    title: 'Hiraya - Asian Fusion Sushi in Binningen near Basel',
-    description: 'Hiraya - Asian Fusion Sushi in Binningen, near Basel: fusion sushi and poke bowls by chef Gher. Order on Just Eat and Uber Eats.',
+    title: 'Hiraya - Asian Fusion Sushi in Binningen',
+    description: 'Hiraya - Asian Fusion Sushi in Binningen: fusion sushi and poke bowls by chef Gher. Order on Just Eat and Uber Eats.',
     imageAlt: 'Hiraya, Paradiesstrasse 2A, Binningen',
     locale: 'en_GB',
   },
   fr: {
-    title: 'Hiraya - Asian Fusion Sushi à Binningen, près de Bâle',
-    description: 'Hiraya - Asian Fusion Sushi à Binningen, près de Bâle : sushis fusion et poke bowls du chef Gher. Commandez sur Just Eat et Uber Eats.',
+    title: 'Hiraya - Asian Fusion Sushi à Binningen',
+    description: 'Hiraya - Asian Fusion Sushi à Binningen : sushis fusion et poke bowls du chef Gher. Commandez sur Just Eat et Uber Eats.',
     imageAlt: 'Hiraya, Paradiesstrasse 2A, Binningen',
     locale: 'fr_CH',
   },
   it: {
-    title: 'Hiraya - Asian Fusion Sushi a Binningen, vicino a Basilea',
-    description: 'Hiraya - Asian Fusion Sushi a Binningen, vicino a Basilea: sushi fusion e poke bowl dello chef Gher. Ordina su Just Eat e Uber Eats.',
+    title: 'Hiraya - Asian Fusion Sushi a Binningen',
+    description: 'Hiraya - Asian Fusion Sushi a Binningen: sushi fusion e poke bowl dello chef Gher. Ordina su Just Eat e Uber Eats.',
     imageAlt: 'Hiraya, Paradiesstrasse 2A, Binningen',
     locale: 'it_CH',
   },

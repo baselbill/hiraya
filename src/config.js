@@ -6,10 +6,11 @@
 export const BUSINESS_NAME = 'Hiraya - Asian Fusion Sushi';
 export const PRICE_RANGE = 'CHF 10-40';
 
-// Public rating shown in the hero and the chef section. Refresh monthly:
-// change RATING_VALUE, and RATING_SOURCE if the winning platform changes.
-// Both figures read these constants. Do not duplicate the number in components.
-export const RATING_VALUE = '4.8';
+// Public rating shown in the hero and the chef section. Use the highest
+// current public rating. As of 2 Dec 2026 that is Google, 4.9.
+// Refresh monthly: change RATING_VALUE, and RATING_SOURCE if the winning
+// platform changes. Both figures read these constants.
+export const RATING_VALUE = '4.9';
 export const RATING_SOURCE = {
   de: 'Google-Bewertungen',
   fr: 'Avis Google',
