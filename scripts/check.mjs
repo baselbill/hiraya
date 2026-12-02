@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { MENU } from '../src/menu.js';
 import { T, ITEM_I18N, MENU_I18N, LANG_LIST } from '../src/i18n.js';
-import { RENOVATION } from '../src/config.js';
+import { RENOVATION, STREET, BUSINESS_NAME, PRICE_RANGE } from '../src/config.js';
 import {
   closurePhase, shopDayStatus, atZurich, zurichParts, resolveNow, formatDayMonth, applyClosureJsonLd,
 } from '../src/closure.js';
@@ -135,6 +135,21 @@ expect(special, 'specialOpeningHoursSpecification missing');
 expect(special.validFrom === RENOVATION.closedFrom, `JSON-LD validFrom should be ${RENOVATION.closedFrom}`);
 expect(special.validThrough === RENOVATION.closedThrough, `JSON-LD validThrough should be ${RENOVATION.closedThrough}`);
 expect(special.opens === '00:00' && special.closes === '00:00', 'JSON-LD closure must be closed all day (00:00–00:00)');
+expect(jsonLd.name === BUSINESS_NAME, `JSON-LD name should be ${BUSINESS_NAME}`);
+expect(jsonLd.address && jsonLd.address.streetAddress === STREET, `JSON-LD street should be ${STREET}`);
+expect(jsonLd.priceRange === PRICE_RANGE, `JSON-LD priceRange should be ${PRICE_RANGE}`);
+expect(jsonLd['@id'] === 'https://hiraya.ch/#restaurant', 'JSON-LD @id');
+expect(!jsonLd.aggregateRating, 'JSON-LD must not add aggregateRating');
+expect(!jsonLd.geo, 'JSON-LD must not add geo');
+expect(T.de['faq.a.allergens'] === 'Wir geben Ihnen gerne detaillierte Informationen über mögliche Allergene in den einzelnen Produkten und Gerichten. Bitte informieren Sie uns vorab über Ihre Allergien, damit wir entsprechend anpassen können.', 'German allergen note');
+expect(T.en['faq.a.allergens'] === 'We are happy to give you detailed information about possible allergens in our individual products and dishes. Please let us know about your allergies in advance so we can adjust accordingly.', 'English allergen note');
+expect(T.de['faq.q.fish'] === 'Fischdeklaration' && T.en['faq.q.fish'] === 'Fish declaration', 'fish declaration heading');
+expect([T.de['fish.salmon.origin'], T.de['fish.tuna.origin'], T.de['fish.ebi.origin'], T.de['fish.surimi.origin']].join('|') === 'Norwegen|China|China|Vietnam/Indien', 'German fish origins');
+expect([T.en['fish.salmon'], T.en['fish.tuna'], T.en['fish.ebi'], T.en['fish.surimi']].join('|') === 'Salmon|Tuna|Ebi (shrimp)|Surimi', 'English fish names');
+expect([T.en['fish.salmon.origin'], T.en['fish.tuna.origin'], T.en['fish.ebi.origin'], T.en['fish.surimi.origin']].join('|') === 'Norway|China|China|Vietnam/India', 'English fish origins');
+const robots = readFileSync('public/robots.txt', 'utf8');
+expect(!/disallow:\s*\/menu/i.test(robots), 'robots.txt should let crawlers see /menu');
+expect(readFileSync('menu/index.html', 'utf8').includes('noindex'), '/menu stays noindex');
 
 // In-store board. Does not have to match the website menu in src/menu.js.
 const board = JSON.parse(readFileSync('src/data/menu.json', 'utf8'));

@@ -15,7 +15,7 @@ The website **does not take orders itself**. It shows the menu and then sends th
 3. **Your story**: Filipino soul, Japanese technique.
 4. **The menu**: 29 dishes in four groups (Starters & Specials, Hiraya Rolls, Sushi Sets, Poke & Bento). Each dish has a photo, ingredients, price, and labels (spicy, vegetarian, vegan, bestseller, raw / cooked / flambéed).
 5. **How to order** (Just Eat or Uber Eats).
-6. **Where to find you**: map, address (Paradiesstrasse 2, Binningen), opening hours, phone.
+6. **Where to find you**: map, address (Paradiesstrasse 2A, Binningen), opening hours, phone.
 7. **Catering and party platters**: an email button for requests to info@hiraya.ch.
 8. **About Chef Gher**.
 9. **Footer** with contact details, Instagram and Facebook links.

@@ -1,4 +1,5 @@
 import { HOURS_SHORT } from './config.js';
+import { ssr } from './ssr.js';
 export const LANG_LIST = [
   { code: 'de', label: 'DE', long: 'Deutsch',   greeting: 'Grüezi'   },
   { code: 'fr', label: 'FR', long: 'Français',  greeting: 'Bonjour'  },
@@ -6,20 +7,34 @@ export const LANG_LIST = [
   { code: 'en', label: 'EN', long: 'English',   greeting: 'Welcome'  },
 ];
 
+const LANG_CODES = ['de', 'fr', 'it', 'en'];
+
 export function detectLang() {
-  const supported = ['de', 'fr', 'it', 'en'];
   const raw = (typeof navigator !== 'undefined' && (navigator.language || (navigator.languages && navigator.languages[0]))) || 'de';
   const code = raw.slice(0, 2).toLowerCase();
-  return supported.includes(code) ? code : 'de';
+  return LANG_CODES.includes(code) ? code : 'de';
+}
+
+/** /en/, /fr/, /it/ and the /de/ alias. The German canonical URL is /. */
+export function langFromPath(pathname) {
+  const match = String(pathname || '').match(/^\/(de|fr|it|en)(?:\/|$)/);
+  return match ? match[1] : '';
+}
+
+export function langHref(code) {
+  return code === 'de' ? '/' : `/${code}/`;
 }
 
 import { useState, useEffect } from 'react';
 
 export function useLang() {
   const [lang, setLang] = useState(() => {
+    if (typeof window === 'undefined') return ssr.lang || 'de';
+    const fromPath = langFromPath(window.location.pathname);
+    if (fromPath) return fromPath;
     try {
       const stored = window.localStorage && localStorage.getItem('hiraya-lang');
-      if (stored && ['de', 'fr', 'it', 'en'].indexOf(stored) >= 0) return stored;
+      if (stored && LANG_CODES.indexOf(stored) >= 0) return stored;
     } catch (e) {}
     return detectLang();
   });
@@ -128,7 +143,7 @@ export const T = {
     'how.s2.title':    'Online bestellen',
     'how.s2.body':     'Klicke auf Just Eat oder Uber Eats. Du wirst zur jeweiligen Plattform weitergeleitet, wo du deine Bestellung abschliesst.',
     'how.s3.title':    'Abholen oder liefern lassen',
-    'how.s3.body':     'Ø 25 min. Lieferung im Umkreis Binningen / Bottmingen / Allschwil. Abholung an der Paradiesstrasse 2.',
+    'how.s3.body':     'Ø 25 min. Lieferung im Umkreis Binningen / Bottmingen / Allschwil. Abholung an der Paradiesstrasse 2A.',
 
     'feature.eyebrow':    '★ Die Signatur-Schüssel',
     'feature.title.html': 'Die <i>Hiraya</i>-Schüssel',
@@ -142,7 +157,7 @@ export const T = {
     'loc.hours.days':    'Mo–Sa',
     'loc.hours.closed':  'So geschlossen',
     'loc.kicker':        'BINNINGEN',
-    'loc.address.label': 'Paradiesstrasse 2',
+    'loc.address.label': 'Paradiesstrasse 2A',
 
     'cat.eyebrow':      'Catering & Privatkoch',
     'cat.title.html':   'Wir kommen<br/>zu <i>dir</i>.',
@@ -171,15 +186,47 @@ export const T = {
     'story.quote':       '„Frisch gerollt, mit Liebe gemacht und jeden Tag ein bisschen anders."',
     'story.quoteGloss':  null,
     'story.stat.founded':  'gegründet',
-    'story.stat.rating':   'Just Eat-Bewertung',
+    'story.stat.rating':   'Google-Bewertungen',
     'story.stat.delivery': 'Ø Lieferzeit',
 
     'footer.tagline':    'ang bunga ng pangarap · 平屋 — Fusion-Sushi und Poke Bowls, frisch gerollt in Binningen von Chef Gher.',
     'footer.col.order':  'Bestellen',
     'footer.col.loc':    'Standort',
     'footer.col.follow': 'Folgen',
-    'footer.copy':       '© 2026 Hiraya · chef Gher · Binningen',
+    'footer.copy':       '© 2026 Hiraya - Asian Fusion Sushi · Chef Gher · Binningen',
     'footer.thanksAll':  'Salamat · Danke · Merci · Grazie · Thank you · ありがとう',
+
+    'alt.hero':        'Hiraya-Sushirolle mit Lachs, Avocado und Tobiko',
+    'alt.storefront': 'Hiraya, Paradiesstrasse 2A, Binningen',
+    'alt.chef':        'Chef Gher, Koch von Hiraya in Binningen',
+
+    'faq.eyebrow':    'Fragen',
+    'faq.title':      'Kurz gesagt.',
+    'faq.q.hours':    'Wann hat Hiraya geöffnet?',
+    'faq.a.hours':    'Montag bis Samstag 11:30–14:00 und 17:00–20:00. Sonntag geschlossen.',
+    'faq.q.where':    'Wo ist Hiraya?',
+    'faq.a.where':    'Hiraya - Asian Fusion Sushi, {street}, {city}. Telefon {phone}.',
+    'faq.q.delivery': 'Liefert ihr, und wohin?',
+    'faq.a.delivery': 'Lieferung nach Binningen, Bottmingen und Allschwil über Just Eat und Uber Eats. Etwa 25 Minuten, Mindestbestellwert CHF 30.',
+    'faq.q.pickup':   'Kann ich abholen?',
+    'faq.a.pickup':   'Ja. Abholung an der {street} während der Öffnungszeiten, über Just Eat oder Uber Eats.',
+    'faq.q.dinein':   'Kann ich vor Ort essen?',
+    'faq.a.dinein':   'Es gibt nur drei kleine Tische zum Essen vor Ort. Hiraya ist vorerst auf Abholung und Lieferung ausgelegt.',
+    'faq.q.catering': 'Macht ihr Catering?',
+    'faq.a.catering': 'Ja. Catering und Privatkoch für 8 bis 80 Personen, nicht über Just Eat oder Uber Eats. Schreib an {email}.',
+    'faq.q.veg':      'Gibt es vegetarische und vegane Gerichte?',
+    'faq.a.veg':      'Die Karte kennzeichnet sie. Vegetarisch: {veg}. Vegan: {vegan}.',
+    'faq.q.allergens': 'Gibt es Informationen zu Allergenen?',
+    'faq.a.allergens': 'Wir geben Ihnen gerne detaillierte Informationen über mögliche Allergene in den einzelnen Produkten und Gerichten. Bitte informieren Sie uns vorab über Ihre Allergien, damit wir entsprechend anpassen können.',
+    'faq.q.fish':     'Fischdeklaration',
+    'fish.salmon':    'Lachs',
+    'fish.salmon.origin': 'Norwegen',
+    'fish.tuna':      'Thunfisch',
+    'fish.tuna.origin': 'China',
+    'fish.ebi':       'Ebi (Crevetten)',
+    'fish.ebi.origin': 'China',
+    'fish.surimi':    'Surimi',
+    'fish.surimi.origin': 'Vietnam/Indien',
 
     'tag.bestseller': 'Ghers Empfehlung',
     'tag.spicy':      'scharf',
@@ -274,7 +321,7 @@ export const T = {
     'how.s2.title':    'Commander en ligne',
     'how.s2.body':     'Clique sur Just Eat ou Uber Eats. Tu es redirigé vers la plateforme choisie pour finaliser ta commande.',
     'how.s3.title':    'Retrait ou livraison',
-    'how.s3.body':     'Ø 25 min. Livraison à Binningen / Bottmingen / Allschwil. Retrait au Paradiesstrasse 2.',
+    'how.s3.body':     'Ø 25 min. Livraison à Binningen / Bottmingen / Allschwil. Retrait au Paradiesstrasse 2A.',
 
     'feature.eyebrow':    '★ Le bol signature',
     'feature.title.html': 'Le bol <i>Hiraya</i>',
@@ -288,7 +335,7 @@ export const T = {
     'loc.hours.days':    'Lun–Sam',
     'loc.hours.closed':  'Dim fermé',
     'loc.kicker':        'BINNINGEN',
-    'loc.address.label': 'Paradiesstrasse 2',
+    'loc.address.label': 'Paradiesstrasse 2A',
 
     'cat.eyebrow':      'Traiteur & chef privé',
     'cat.title.html':   'On vient<br/><i>chez toi</i>.',
@@ -317,15 +364,47 @@ export const T = {
     'story.quote':       '„Frisch gerollt, mit Liebe gemacht und jeden Tag ein bisschen anders."',
     'story.quoteGloss':  "« Roulé frais, fait avec amour, et un peu différent chaque jour. »",
     'story.stat.founded':  'fondé',
-    'story.stat.rating':   'note Just Eat',
+    'story.stat.rating':   'Avis Google',
     'story.stat.delivery': 'livraison moyenne',
 
     'footer.tagline':    'ang bunga ng pangarap · 平屋 — sushis fusion et poke bowls, roulés à la main à Binningen par le chef Gher.',
     'footer.col.order':  'Commander',
     'footer.col.loc':    'Adresse',
     'footer.col.follow': 'Suivez-nous',
-    'footer.copy':       '© 2026 Hiraya · chef Gher · Binningen',
+    'footer.copy':       '© 2026 Hiraya - Asian Fusion Sushi · Chef Gher · Binningen',
     'footer.thanksAll':  'Salamat · Danke · Merci · Grazie · Thank you · ありがとう',
+
+    'alt.hero':        'Rouleau signature de Hiraya, saumon, avocat et tobiko',
+    'alt.storefront': 'Hiraya, Paradiesstrasse 2A, Binningen',
+    'alt.chef':        'Le chef Gher, cuisinier de Hiraya à Binningen',
+
+    'faq.eyebrow':    'Questions',
+    'faq.title':      'En bref.',
+    'faq.q.hours':    'Quels sont les horaires de Hiraya ?',
+    'faq.a.hours':    'Du lundi au samedi, 11:30–14:00 et 17:00–20:00. Fermé le dimanche.',
+    'faq.q.where':    'Où se trouve Hiraya ?',
+    'faq.a.where':    'Hiraya - Asian Fusion Sushi, {street}, {city}. Téléphone {phone}.',
+    'faq.q.delivery': 'Livrez-vous, et où ?',
+    'faq.a.delivery': 'Livraison à Binningen, Bottmingen et Allschwil via Just Eat et Uber Eats. Environ 25 minutes, minimum CHF 30.',
+    'faq.q.pickup':   'Puis-je venir chercher ma commande ?',
+    'faq.a.pickup':   'Oui. Retrait au {street} pendant les heures d\'ouverture, via Just Eat ou Uber Eats.',
+    'faq.q.dinein':   'Puis-je manger sur place ?',
+    'faq.a.dinein':   'Il n\'y a que trois petites tables pour manger sur place. Pour l\'instant, Hiraya est prévu pour le retrait et la livraison.',
+    'faq.q.catering': 'Faites-vous du traiteur ?',
+    'faq.a.catering': 'Oui. Traiteur et chef à domicile, de 8 à 80 personnes, pas via Just Eat ou Uber Eats. Écris à {email}.',
+    'faq.q.veg':      'Y a-t-il des plats végétariens et végétaliens ?',
+    'faq.a.veg':      'La carte les indique. Végétarien : {veg}. Végétalien : {vegan}.',
+    'faq.q.allergens': 'Avez-vous des informations sur les allergènes ?',
+    'faq.a.allergens': 'Nous vous donnons volontiers des informations détaillées sur les allergènes possibles dans chaque produit et chaque plat. Merci de nous informer à l\'avance de vos allergies, afin que nous puissions adapter en conséquence.',
+    'faq.q.fish':     'Déclaration du poisson',
+    'fish.salmon':    'Saumon',
+    'fish.salmon.origin': 'Norvège',
+    'fish.tuna':      'Thon',
+    'fish.tuna.origin': 'Chine',
+    'fish.ebi':       'Ebi (crevettes)',
+    'fish.ebi.origin': 'Chine',
+    'fish.surimi':    'Surimi',
+    'fish.surimi.origin': 'Vietnam/Inde',
 
     'tag.bestseller': 'Choix de Gher',
     'tag.spicy':      'piquant',
@@ -420,7 +499,7 @@ export const T = {
     'how.s2.title':    'Ordina online',
     'how.s2.body':     'Clicca su Just Eat o Uber Eats. Sarai reindirizzato sulla piattaforma scelta per completare il tuo ordine.',
     'how.s3.title':    'Ritiro o consegna',
-    'how.s3.body':     'Ø 25 min. Consegna a Binningen / Bottmingen / Allschwil. Ritiro alla Paradiesstrasse 2.',
+    'how.s3.body':     'Ø 25 min. Consegna a Binningen / Bottmingen / Allschwil. Ritiro alla Paradiesstrasse 2A.',
 
     'feature.eyebrow':    '★ Il bowl signature',
     'feature.title.html': 'Il bowl <i>Hiraya</i>',
@@ -434,7 +513,7 @@ export const T = {
     'loc.hours.days':    'Lun–Sab',
     'loc.hours.closed':  'Dom chiuso',
     'loc.kicker':        'BINNINGEN',
-    'loc.address.label': 'Paradiesstrasse 2',
+    'loc.address.label': 'Paradiesstrasse 2A',
 
     'cat.eyebrow':      'Catering & chef privato',
     'cat.title.html':   'Veniamo<br/><i>da te</i>.',
@@ -463,15 +542,47 @@ export const T = {
     'story.quote':       '„Frisch gerollt, mit Liebe gemacht und jeden Tag ein bisschen anders."',
     'story.quoteGloss':  "« Arrotolato fresco, fatto con amore, un po' diverso ogni giorno. »",
     'story.stat.founded':  'fondato',
-    'story.stat.rating':   'voto Just Eat',
+    'story.stat.rating':   'Recensioni Google',
     'story.stat.delivery': 'consegna media',
 
     'footer.tagline':    'ang bunga ng pangarap · 平屋 — sushi fusion e poke bowl, arrotolati a mano a Binningen dallo chef Gher.',
     'footer.col.order':  'Ordinare',
     'footer.col.loc':    'Dove siamo',
     'footer.col.follow': 'Seguici',
-    'footer.copy':       '© 2026 Hiraya · chef Gher · Binningen',
+    'footer.copy':       '© 2026 Hiraya - Asian Fusion Sushi · Chef Gher · Binningen',
     'footer.thanksAll':  'Salamat · Danke · Merci · Grazie · Thank you · ありがとう',
+
+    'alt.hero':        'Rotolo signature di Hiraya, salmone, avocado e tobiko',
+    'alt.storefront': 'Hiraya, Paradiesstrasse 2A, Binningen',
+    'alt.chef':        'Lo chef Gher, cuoco di Hiraya a Binningen',
+
+    'faq.eyebrow':    'Domande',
+    'faq.title':      'In breve.',
+    'faq.q.hours':    'Quando è aperto Hiraya?',
+    'faq.a.hours':    'Dal lunedì al sabato, 11:30–14:00 e 17:00–20:00. Domenica chiuso.',
+    'faq.q.where':    'Dove si trova Hiraya?',
+    'faq.a.where':    'Hiraya - Asian Fusion Sushi, {street}, {city}. Telefono {phone}.',
+    'faq.q.delivery': 'Consegnate, e dove?',
+    'faq.a.delivery': 'Consegna a Binningen, Bottmingen e Allschwil tramite Just Eat e Uber Eats. Circa 25 minuti, ordine minimo CHF 30.',
+    'faq.q.pickup':   'Posso ritirare l\'ordine?',
+    'faq.a.pickup':   'Sì. Ritiro in {street} durante l\'orario di apertura, tramite Just Eat o Uber Eats.',
+    'faq.q.dinein':   'Posso mangiare sul posto?',
+    'faq.a.dinein':   'Ci sono solo tre piccoli tavoli per mangiare sul posto. Per ora Hiraya è pensato per il ritiro e la consegna.',
+    'faq.q.catering': 'Fate catering?',
+    'faq.a.catering': 'Sì. Catering e chef privato, da 8 a 80 persone, non tramite Just Eat o Uber Eats. Scrivi a {email}.',
+    'faq.q.veg':      'Ci sono piatti vegetariani e vegani?',
+    'faq.a.veg':      'Il menu li indica. Vegetariano: {veg}. Vegano: {vegan}.',
+    'faq.q.allergens': 'Avete informazioni sugli allergeni?',
+    'faq.a.allergens': 'Siamo lieti di darvi informazioni dettagliate sui possibili allergeni nei singoli prodotti e piatti. Vi preghiamo di comunicarci in anticipo le vostre allergie, così da poter adattare di conseguenza.',
+    'faq.q.fish':     'Dichiarazione del pesce',
+    'fish.salmon':    'Salmone',
+    'fish.salmon.origin': 'Norvegia',
+    'fish.tuna':      'Tonno',
+    'fish.tuna.origin': 'Cina',
+    'fish.ebi':       'Ebi (gamberi)',
+    'fish.ebi.origin': 'Cina',
+    'fish.surimi':    'Surimi',
+    'fish.surimi.origin': 'Vietnam/India',
 
     'tag.bestseller': 'Scelta di Gher',
     'tag.spicy':      'piccante',
@@ -566,7 +677,7 @@ export const T = {
     'how.s2.title':    'Order online',
     'how.s2.body':     "Click Just Eat or Uber Eats. You'll be redirected to that platform to complete your order.",
     'how.s3.title':    'Pickup or delivery',
-    'how.s3.body':     'Ø 25 min. Delivery in Binningen / Bottmingen / Allschwil. Pickup at Paradiesstrasse 2.',
+    'how.s3.body':     'Ø 25 min. Delivery in Binningen / Bottmingen / Allschwil. Pickup at Paradiesstrasse 2A.',
 
     'feature.eyebrow':    '★ The signature bowl',
     'feature.title.html': 'The <i>Hiraya</i> Bowl',
@@ -580,7 +691,7 @@ export const T = {
     'loc.hours.days':    'Mon–Sat',
     'loc.hours.closed':  'Closed Sun',
     'loc.kicker':        'BINNINGEN',
-    'loc.address.label': 'Paradiesstrasse 2',
+    'loc.address.label': 'Paradiesstrasse 2A',
 
     'cat.eyebrow':      'Catering & private chef',
     'cat.title.html':   'We <i>roll up</i><br/>to your place.',
@@ -609,15 +720,47 @@ export const T = {
     'story.quote':       '„Frisch gerollt, mit Liebe gemacht und jeden Tag ein bisschen anders."',
     'story.quoteGloss':  '"Rolled fresh, made with love, a little different every day."',
     'story.stat.founded':  'founded',
-    'story.stat.rating':   'Just Eat rating',
+    'story.stat.rating':   'Google Reviews',
     'story.stat.delivery': 'average delivery',
 
     'footer.tagline':    'ang bunga ng pangarap · 平屋 — fusion sushi and poke bowls, hand-rolled fresh in Binningen by chef Gher.',
     'footer.col.order':  'Order',
     'footer.col.loc':    'Find us',
     'footer.col.follow': 'Follow',
-    'footer.copy':       '© 2026 Hiraya · chef Gher · Binningen',
+    'footer.copy':       '© 2026 Hiraya - Asian Fusion Sushi · Chef Gher · Binningen',
     'footer.thanksAll':  'Salamat · Danke · Merci · Grazie · Thank you · ありがとう',
+
+    'alt.hero':        'Hiraya signature sushi roll with salmon, avocado and tobiko',
+    'alt.storefront': 'Hiraya, Paradiesstrasse 2A, Binningen',
+    'alt.chef':        'Chef Gher, the cook at Hiraya in Binningen',
+
+    'faq.eyebrow':    'Questions',
+    'faq.title':      'In short.',
+    'faq.q.hours':    'When is Hiraya open?',
+    'faq.a.hours':    'Monday to Saturday 11:30–14:00 and 17:00–20:00. Closed Sunday.',
+    'faq.q.where':    'Where is Hiraya?',
+    'faq.a.where':    'Hiraya - Asian Fusion Sushi, {street}, {city}. Phone {phone}.',
+    'faq.q.delivery': 'Do you deliver, and where?',
+    'faq.a.delivery': 'Delivery to Binningen, Bottmingen and Allschwil via Just Eat and Uber Eats. About 25 minutes, minimum order CHF 30.',
+    'faq.q.pickup':   'Can I pick up my order?',
+    'faq.a.pickup':   'Yes. Pickup at {street} during opening hours, via Just Eat or Uber Eats.',
+    'faq.q.dinein':   'Can I eat in?',
+    'faq.a.dinein':   'There are only three small tables for eating in. For now, Hiraya is set up for pickup and delivery.',
+    'faq.q.catering': 'Do you cater?',
+    'faq.a.catering': 'Yes. Catering and a private chef for 8 to 80 people, not through Just Eat or Uber Eats. Write to {email}.',
+    'faq.q.veg':      'Do you have vegetarian and vegan dishes?',
+    'faq.a.veg':      'The menu marks them. Vegetarian: {veg}. Vegan: {vegan}.',
+    'faq.q.allergens': 'Do you have allergen information?',
+    'faq.a.allergens': 'We are happy to give you detailed information about possible allergens in our individual products and dishes. Please let us know about your allergies in advance so we can adjust accordingly.',
+    'faq.q.fish':     'Fish declaration',
+    'fish.salmon':    'Salmon',
+    'fish.salmon.origin': 'Norway',
+    'fish.tuna':      'Tuna',
+    'fish.tuna.origin': 'China',
+    'fish.ebi':       'Ebi (shrimp)',
+    'fish.ebi.origin': 'China',
+    'fish.surimi':    'Surimi',
+    'fish.surimi.origin': 'Vietnam/India',
 
     'tag.bestseller': "Gher's Pick",
     'tag.spicy':      'spicy',

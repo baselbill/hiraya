@@ -1,18 +1,21 @@
 import { useState, useEffect, useRef, Fragment } from 'react';
-import { t, fill, useLang, LANG_LIST, MENU_I18N, ITEM_I18N } from '../i18n.js';
+import { t, fill, useLang, langHref, LANG_LIST, MENU_I18N, ITEM_I18N } from '../i18n.js';
 import { Inabel } from './system.jsx';
 import { DualGlyph } from './marks.jsx';
 import { MENU } from '../menu.js';
 import {
   JUST_EAT_URL, UBER_EATS_URL, PHONE_DISPLAY, PHONE_TEL, EMAIL, STREET, POSTAL_CITY,
   MAPS_URL, MAPS_EMBED_URL, INSTAGRAM_URL, FACEBOOK_URL, HOURS_SHORT, HOURS_LONG,
-  RENOVATION,
+  RENOVATION, RATING_VALUE, RATING_SOURCE,
 } from '../config.js';
 import { closurePhase, shopDayStatus, resolveNow, formatDayMonth } from '../closure.js';
 
 
 const useIsMobile = () => {
-  const [mobile, setMobile] = useState(() => window.innerWidth < 768);
+  const [mobile, setMobile] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    return window.innerWidth < 768;
+  });
   useEffect(() => {
     const fn = () => setMobile(window.innerWidth < 768);
     window.addEventListener('resize', fn);
@@ -23,8 +26,12 @@ const useIsMobile = () => {
 
 const useReveal = (threshold = 0.15) => {
   const ref = useRef(null);
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    return !!window.__HIRAYA_PRERENDER__;
+  });
   useEffect(() => {
+    if (on) return;
     const el = ref.current;
     if (!el) return;
     const obs = new IntersectionObserver(
@@ -33,7 +40,7 @@ const useReveal = (threshold = 0.15) => {
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, [threshold]);
+  }, [threshold, on]);
   return [ref, on];
 };
 
@@ -161,8 +168,8 @@ const MarqueeStrip = () => {
   return (
     <div style={{ overflow: 'hidden', background: 'var(--clay)', padding: '10px 0' }}>
       <div style={{ display: 'flex', whiteSpace: 'nowrap', animation: 'marquee 32s linear infinite' }}>
-        <span style={{ fontFamily: 'var(--f-mono)', fontSize: 11, letterSpacing: '0.12em', color: 'var(--linen)', flexShrink: 0 }}>{text}</span>
-        <span style={{ fontFamily: 'var(--f-mono)', fontSize: 11, letterSpacing: '0.12em', color: 'var(--linen)', flexShrink: 0 }}>{text}</span>
+        <span style={{ fontFamily: 'var(--f-mono)', fontSize: 11, letterSpacing: '0.12em', color: '#fff', flexShrink: 0 }}>{text}</span>
+        <span style={{ fontFamily: 'var(--f-mono)', fontSize: 11, letterSpacing: '0.12em', color: '#fff', flexShrink: 0 }}>{text}</span>
       </div>
     </div>
   );
@@ -176,7 +183,7 @@ const Wordmark = ({ size = 28, withGlyph = true, ink = 'var(--ink)', accent = 'v
         Hira<span style={{ fontStyle: 'italic', color: accent }}>ya</span>
       </div>
       {tagline && (
-        <div className="mono" style={{ color: accent, fontSize: size * 0.32, marginTop: 2 }}>
+        <div className="mono" style={{ color: 'var(--clay-ink)', fontSize: size * 0.32, marginTop: 2 }}>
           {tagline}
         </div>
       )}
@@ -205,11 +212,15 @@ const LangPills = ({ lang, onLang, tone = 'light' }) => {
       {LANG_LIST.map((l, i) => (
         <Fragment key={l.code}>
           {i > 0 && <span aria-hidden style={{ color: baseFg, opacity: 0.4 }}>·</span>}
-          <button
-            type="button"
-            onClick={() => onLang(l.code)}
-            aria-pressed={lang === l.code}
+          <a
+            href={langHref(l.code)}
+            hrefLang={l.code}
+            aria-current={lang === l.code ? 'page' : undefined}
             title={l.long}
+            onClick={() => {
+              try { localStorage.setItem('hiraya-lang', l.code); } catch (e) {}
+              if (onLang) onLang(l.code);
+            }}
             style={{
               background: lang === l.code ? activeBg : 'transparent',
               color: lang === l.code ? activeFg : baseFg,
@@ -218,9 +229,10 @@ const LangPills = ({ lang, onLang, tone = 'light' }) => {
               fontFamily: 'inherit', fontSize: 'inherit', letterSpacing: 'inherit',
               fontWeight: lang === l.code ? 600 : 400,
               textTransform: 'uppercase',
+              textDecoration: 'none',
             }}>
             {l.label}
-          </button>
+          </a>
         </Fragment>
       ))}
     </div>
@@ -236,7 +248,7 @@ const GOAT = {
 
 const ORDER_PROVIDERS = {
   justeat: {
-    url: JUST_EAT_URL, badge: 'JE', badgeBg: '#ff8000', badgeFg: '#fff',
+    url: JUST_EAT_URL, badge: 'JE', badgeBg: '#ff8000', badgeFg: '#1a1410',
     labelKey: 'cta.order', labelShortKey: 'cta.orderShort',
   },
   ubereats: {
@@ -253,7 +265,7 @@ const OrderLink = ({ provider = 'justeat', size = 'md', tone = 'solid', lang = '
     lg: { padX: 28, padY: 18, font: 16, gap: 12, logoSize: 24 },
   }[size];
   const bg = tone === 'solid' ? 'var(--clay)' : tone === 'invert' ? 'var(--linen)' : 'transparent';
-  const fg = tone === 'solid' ? 'var(--linen)' : 'var(--ink)';
+  const fg = tone === 'solid' ? '#fff' : 'var(--ink)';
   const br = tone === 'outline' ? '1.5px solid var(--ink)' : 'none';
   const label = size === 'sm' ? t(lang, p.labelShortKey) : t(lang, p.labelKey);
   return (
@@ -487,7 +499,7 @@ const Hero = ({ lang }) => {
       }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
-            <span className="mono" style={{ color: 'var(--clay)' }}>{t(lang, 'hero.eyebrow')}</span>
+            <span className="mono" style={{ color: 'var(--clay-ink)' }}>{t(lang, 'hero.eyebrow')}</span>
           </div>
           <h1 style={{
             fontFamily: 'var(--f-display)',
@@ -524,7 +536,7 @@ const Hero = ({ lang }) => {
 
           <div style={{ display: 'flex', gap: 16, marginTop: 32, alignItems: 'center', fontFamily: 'var(--f-sans)', fontSize: 13, color: 'var(--ink-mute)', flexWrap: 'wrap' }}>
             <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-              <span style={{ color: 'var(--saffron)', fontSize: 16 }}>★★★★★</span> 4.8 · {t(lang, 'hero.reviews')}
+              <span style={{ color: 'var(--saffron)', fontSize: 16 }}>★★★★★</span> {RATING_VALUE} · {RATING_SOURCE[lang] || RATING_SOURCE.de}
             </span>
             <span>•</span>
             <span>{t(lang, 'hero.delivery')}</span>
@@ -535,7 +547,8 @@ const Hero = ({ lang }) => {
         <div style={{ position: 'relative', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
           <img
             src="/menu/hero-rol.webp"
-            alt="Hiraya signature sushi roll"
+            alt={t(lang, 'alt.hero')}
+            fetchpriority="low"
             style={{
               width: isMobile ? '100%' : 460,
               height: isMobile ? 'auto' : 460,
@@ -599,10 +612,11 @@ const FusionStory = ({ lang }) => {
       }}>
         <div className="mono" style={{ color: 'var(--ember)' }}>{t(lang, 'fs.eyebrow')}</div>
         <Rich
-          as="div"
+          as="h2"
+          className="section-title"
           html={t(lang, 'fs.title.html')}
           color="var(--saffron)"
-          style={{ fontFamily: 'var(--f-display)', fontSize: 'clamp(32px, 6vw, 88px)', lineHeight: 0.95, marginTop: 14, maxWidth: 1080, marginLeft: 'auto', marginRight: 'auto' }}
+          style={{ fontFamily: 'var(--f-display)', fontWeight: 400, fontSize: 'clamp(32px, 6vw, 88px)', lineHeight: 0.95, marginTop: 14, maxWidth: 1080, marginLeft: 'auto', marginRight: 'auto' }}
         />
         {isMobile ? (
           <div style={{ marginTop: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 32 }}>
@@ -664,8 +678,13 @@ const FusionStory = ({ lang }) => {
   );
 };
 
+function dishAlt(name, ingredients) {
+  const parts = String(ingredients || '').split('·').map(s => s.trim()).filter(Boolean).slice(0, 4);
+  return parts.length ? `${name}: ${parts.join(', ')}` : name;
+}
+
 // ── Menu ──
-const MenuCard = ({ item, lang, isMobile = false }) => {
+const MenuCard = ({ item, lang, isMobile = false, showImage = true }) => {
   const itemI18n = (ITEM_I18N[item.id] && (ITEM_I18N[item.id][lang] || ITEM_I18N[item.id].de)) || {};
   const displayName = itemI18n.name || item.name;
   const displayIngredients = itemI18n.ingredients || item.ingredients;
@@ -688,7 +707,7 @@ const MenuCard = ({ item, lang, isMobile = false }) => {
             <span style={{
               display: 'inline-flex', alignItems: 'center',
               background: item.cooking === 'R' ? 'rgba(194,73,42,0.1)' : item.cooking === 'F' ? 'rgba(217,148,37,0.15)' : 'rgba(74,114,70,0.1)',
-              color: item.cooking === 'R' ? 'var(--clay)' : item.cooking === 'F' ? '#b38a00' : 'var(--moss)',
+              color: item.cooking === 'R' ? 'var(--clay-ink)' : item.cooking === 'F' ? '#925300' : 'var(--moss)',
               padding: '2px 8px', borderRadius: 999,
               fontFamily: 'var(--f-mono)', fontSize: 10,
               letterSpacing: '0.1em', fontWeight: 600, flexShrink: 0,
@@ -706,16 +725,16 @@ const MenuCard = ({ item, lang, isMobile = false }) => {
           </div>
         )}
         <div style={{ display: 'flex', alignItems: 'center', marginTop: 'auto', paddingTop: 8, flexWrap: 'wrap', gap: 6 }}>
-          <span style={{ fontFamily: 'var(--f-mono)', fontSize: 13, color: 'var(--clay)', fontWeight: 500, whiteSpace: 'nowrap' }}>
-            {item.priceFrom && <span style={{ opacity: 0.7, fontSize: 11 }}>{t(lang, 'menu.from')} </span>}CHF {item.price.toFixed(2)}
+          <span style={{ fontFamily: 'var(--f-mono)', fontSize: 13, color: 'var(--clay-ink)', fontWeight: 500, whiteSpace: 'nowrap' }}>
+            {item.priceFrom && <span style={{ fontSize: 11 }}>{t(lang, 'menu.from')} </span>}CHF {item.price.toFixed(2)}
           </span>
           {item.tags && item.tags.map(tag => <TagChip key={tag} tag={tag} lang={lang} small />)}
         </div>
       </div>
       <div style={{ alignSelf: 'stretch' }}>
-        {item.img
-          ? <img src={item.img} alt={item.name} style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover', borderRadius: 8, display: 'block' }} />
-          : <FoodPlaceholder label={item.name} ratio="1/1" />}
+        {showImage && item.img
+          ? <img src={item.img} alt={dishAlt(displayName, displayIngredients)} loading="lazy" fetchpriority="low" style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover', borderRadius: 8, display: 'block' }} />
+          : showImage ? <FoodPlaceholder label={displayName} ratio="1/1" /> : null}
       </div>
     </article>
   );
@@ -726,6 +745,7 @@ const Menu = ({ lang, layoutKey = '' }) => {
   const [activeKey, setActiveKey] = useState('starters');
   const [headerH, setHeaderH] = useState(110);
   const [expanded, setExpanded] = useState(() => {
+    if (typeof window === 'undefined') return {};
     try {
       const stored = sessionStorage.getItem('menu-expanded');
       if (stored) return JSON.parse(stored);
@@ -781,9 +801,9 @@ const Menu = ({ lang, layoutKey = '' }) => {
       <div style={{ padding: `90px ${px} 28px` }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 24 }}>
           <div>
-            <div className="mono" style={{ color: 'var(--clay)' }}>{t(lang, 'menu.eyebrow')}</div>
-            <Rich as="div" html={t(lang, 'menu.title.html')}
-                  style={{ fontFamily: 'var(--f-display)', fontSize: 'clamp(48px, 7vw, 96px)', lineHeight: 0.92, marginTop: 6 }} />
+            <div className="mono" style={{ color: 'var(--clay-ink)' }}>{t(lang, 'menu.eyebrow')}</div>
+            <Rich as="h2" className="section-title" html={t(lang, 'menu.title.html')}
+                  style={{ fontFamily: 'var(--f-display)', fontWeight: 400, fontSize: 'clamp(48px, 7vw, 96px)', lineHeight: 0.92, marginTop: 6 }} />
           </div>
           {!isMobile && (
             <div className="mono" style={{ color: 'var(--ink-mute)', maxWidth: 360, textAlign: 'right', lineHeight: 1.7 }}>
@@ -798,9 +818,9 @@ const Menu = ({ lang, layoutKey = '' }) => {
             {t(lang, 'menu.legend.label')}:
           </span>
           {[
-            { key: 'R', label: t(lang, 'cooking.R'), color: 'var(--clay)',  bg: 'rgba(194,73,42,0.1)' },
-            { key: 'G', label: t(lang, 'cooking.G'), color: 'var(--moss)',  bg: 'rgba(74,114,70,0.1)' },
-            { key: 'F', label: t(lang, 'cooking.F'), color: '#b38a00',      bg: 'rgba(217,148,37,0.15)' },
+            { key: 'R', label: t(lang, 'cooking.R'), color: 'var(--clay-ink)', bg: 'rgba(194,73,42,0.1)' },
+            { key: 'G', label: t(lang, 'cooking.G'), color: 'var(--moss)',     bg: 'rgba(74,114,70,0.1)' },
+            { key: 'F', label: t(lang, 'cooking.F'), color: '#925300',         bg: 'rgba(217,148,37,0.15)' },
           ].map(({ key, label, color, bg }) => (
             <span key={key} style={{
               display: 'inline-flex', alignItems: 'center', gap: 4,
@@ -842,7 +862,7 @@ const Menu = ({ lang, layoutKey = '' }) => {
               {MENU_I18N[k].label[lang]}
               <span style={{
                 fontFamily: 'var(--f-mono)', fontSize: 10,
-                opacity: activeKey === k ? 0.65 : 0.4,
+                opacity: activeKey === k ? 0.85 : 0.75,
               }}>{MENU[k].items.length}</span>
             </a>
           ))}
@@ -855,7 +875,6 @@ const Menu = ({ lang, layoutKey = '' }) => {
           const catMeta = MENU_I18N[k];
           const isExpanded = !!expanded[k];
           const teaserItem = cat.items.find(i => i.teaser) || cat.items[0];
-          const visibleItems = isExpanded ? cat.items : [teaserItem];
           const hiddenCount = cat.items.length - 1;
           return (
             <div key={k} id={`menu-${k}`} ref={el => { sectionRefs.current[k] = el; }} style={{ paddingTop: 52, paddingBottom: 12 }}>
@@ -888,11 +907,18 @@ const Menu = ({ lang, layoutKey = '' }) => {
                 gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(460px, 1fr))',
                 gap: 12,
               }}>
-                {visibleItems.map((item, idx) => (
-                  <div key={item.id} style={idx === 0 && !isExpanded ? { borderRadius: 14, outline: '2px solid var(--clay)', outlineOffset: 2 } : {}}>
-                    <MenuCard item={item} lang={lang} isMobile={isMobile} />
-                  </div>
-                ))}
+                {cat.items.map((item) => {
+                  const extra = !isExpanded && item !== teaserItem;
+                  // The published HTML lists every dish for crawlers. The browser
+                  // paints only the teaser until "show all", so the extra cards
+                  // are not built again in JavaScript.
+                  if (extra && typeof window !== 'undefined') return null;
+                  return (
+                    <div key={item.id} className={extra ? 'menu-rest' : undefined} style={!extra && !isExpanded ? { borderRadius: 14, outline: '2px solid var(--clay)', outlineOffset: 2 } : undefined}>
+                      <MenuCard item={item} lang={lang} isMobile={isMobile} showImage={!extra} />
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Expand / collapse toggle */}
@@ -901,7 +927,7 @@ const Menu = ({ lang, layoutKey = '' }) => {
                 style={{
                   marginTop: 12, display: 'flex', alignItems: 'center', gap: 8,
                   background: isExpanded ? 'transparent' : 'var(--clay)',
-                  color: isExpanded ? 'var(--ink-soft)' : 'var(--linen)',
+                  color: isExpanded ? 'var(--ink-soft)' : '#fff',
                   border: isExpanded ? '1px solid rgba(26,20,16,0.18)' : 'none',
                   borderRadius: 999, padding: '14px 18px', cursor: 'pointer',
                   fontFamily: 'var(--f-mono)', fontSize: 12, letterSpacing: '0.06em',
@@ -930,12 +956,12 @@ const Menu = ({ lang, layoutKey = '' }) => {
         </span>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
           <a href={JUST_EAT_URL} {...GOAT.justeat} target="_blank" rel="noopener noreferrer" className="mono" style={{
-            color: 'var(--clay)', fontSize: 12, textDecoration: 'none', whiteSpace: 'nowrap', fontWeight: 600,
+            color: 'var(--clay-ink)', fontSize: 12, textDecoration: 'none', whiteSpace: 'nowrap', fontWeight: 600,
           }}>
             Just Eat ↗
           </a>
           <a href={UBER_EATS_URL} {...GOAT.ubereats} target="_blank" rel="noopener noreferrer" className="mono" style={{
-            color: 'var(--clay)', fontSize: 12, textDecoration: 'none', whiteSpace: 'nowrap', fontWeight: 600,
+            color: 'var(--clay-ink)', fontSize: 12, textDecoration: 'none', whiteSpace: 'nowrap', fontWeight: 600,
           }}>
             Uber Eats ↗
           </a>
@@ -1012,9 +1038,9 @@ const LocationBlock = ({ lang, phase, startLabel }) => {
         transition: 'opacity 0.8s ease, transform 0.8s ease',
       }}>
         <div style={{ marginBottom: 28 }}>
-          <div className="mono" style={{ color: 'var(--clay)' }}>{t(lang, 'loc.eyebrow')}</div>
-          <Rich as="div" html={t(lang, phase === 'closed' ? 'closure.loc.title.html' : 'loc.title.html')}
-                style={{ fontFamily: 'var(--f-display)', fontSize: 'clamp(44px, 6vw, 88px)', lineHeight: 0.95, marginTop: 4 }} />
+          <div className="mono" style={{ color: 'var(--clay-ink)' }}>{t(lang, 'loc.eyebrow')}</div>
+          <Rich as="h2" className="section-title" html={t(lang, phase === 'closed' ? 'closure.loc.title.html' : 'loc.title.html')}
+                style={{ fontFamily: 'var(--f-display)', fontWeight: 400, fontSize: 'clamp(44px, 6vw, 88px)', lineHeight: 0.95, marginTop: 4 }} />
           {!isMobile && (
             <div className="mono" style={{ color: 'var(--ink-mute)', maxWidth: 360, lineHeight: 1.7, marginTop: 12 }}>
               {t(lang, phase === 'closed' ? 'closure.loc.hint' : 'loc.hint')}
@@ -1031,7 +1057,9 @@ const LocationBlock = ({ lang, phase, startLabel }) => {
             <div style={{ borderRadius: 14, overflow: 'hidden', flexShrink: 0 }}>
               <img
                 src="/hiraya-storefront.webp"
-                alt="Hiraya storefront — Paradiesstrasse 2, Binningen"
+                alt={t(lang, 'alt.storefront')}
+                loading="lazy"
+                fetchpriority="low"
                 style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
               />
             </div>
@@ -1066,13 +1094,13 @@ const LocationBlock = ({ lang, phase, startLabel }) => {
                   <>
                     <div>{t(lang, 'closure.hours.status')}</div>
                     <div style={{ color: 'rgba(244,234,214,0.65)', fontFamily: 'var(--f-mono)', fontSize: 12 }}>{fill(t(lang, 'closure.hours.range'), { start: startLabel })}</div>
-                    <div style={{ color: 'rgba(244,234,214,0.4)', fontFamily: 'var(--f-mono)', fontSize: 11, marginTop: 4 }}>{t(lang, 'closure.hours.note')}</div>
+                    <div style={{ color: 'rgba(244,234,214,0.72)', fontFamily: 'var(--f-mono)', fontSize: 11, marginTop: 4 }}>{t(lang, 'closure.hours.note')}</div>
                   </>
                 ) : (
                   <>
                     <div>{t(lang, 'loc.hours.days')}</div>
                     <div style={{ color: 'rgba(244,234,214,0.65)', fontFamily: 'var(--f-mono)', fontSize: 12 }}>{HOURS_LONG}</div>
-                    <div style={{ color: 'rgba(244,234,214,0.4)', fontFamily: 'var(--f-mono)', fontSize: 11, marginTop: 4 }}>{t(lang, 'loc.hours.closed')}</div>
+                    <div style={{ color: 'rgba(244,234,214,0.72)', fontFamily: 'var(--f-mono)', fontSize: 11, marginTop: 4 }}>{t(lang, 'loc.hours.closed')}</div>
                   </>
                 )}
               </div>
@@ -1082,7 +1110,7 @@ const LocationBlock = ({ lang, phase, startLabel }) => {
                 <OrderLinks size="sm" lang={lang} />
               ) : (
                 <a href={MAPS_URL} {...GOAT.directions} target="_blank" rel="noopener noreferrer"
-                   style={{ background: 'var(--clay)', color: 'var(--linen)', padding: '12px 18px', borderRadius: 999, fontFamily: 'var(--f-sans)', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
+                   style={{ background: 'var(--clay)', color: '#fff', padding: '12px 18px', borderRadius: 999, fontFamily: 'var(--f-sans)', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
                   {t(lang, 'cta.route')} →
                 </a>
               )}
@@ -1118,15 +1146,15 @@ const Catering = ({ lang }) => {
         opacity: on ? 1 : 0, transform: on ? 'none' : 'translateY(32px)',
         transition: 'opacity 0.8s ease, transform 0.8s ease',
       }}>
-        <div className="mono" style={{ color: 'var(--clay)' }}>{t(lang, 'cat.eyebrow')}</div>
-        <Rich as="div" html={t(lang, 'cat.title.html')}
-              style={{ fontFamily: 'var(--f-display)', fontSize: 'clamp(44px, 6vw, 88px)', lineHeight: 0.95, marginTop: 8 }} />
+        <div className="mono" style={{ color: 'var(--clay-ink)' }}>{t(lang, 'cat.eyebrow')}</div>
+        <Rich as="h2" className="section-title" html={t(lang, 'cat.title.html')}
+              style={{ fontFamily: 'var(--f-display)', fontWeight: 400, fontSize: 'clamp(44px, 6vw, 88px)', lineHeight: 0.95, marginTop: 8 }} />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 20 }}>
           {['cat.use.birthday', 'cat.use.office', 'cat.use.wedding', 'cat.use.sushi'].map(key => (
             <span key={key} style={{
               fontFamily: 'var(--f-mono)', fontSize: 11, letterSpacing: '0.07em',
               padding: '6px 14px', borderRadius: 999,
-              border: '1px solid rgba(194,73,42,0.4)', color: 'var(--clay)',
+              border: '1px solid rgba(194,73,42,0.4)', color: 'var(--clay-ink)',
             }}>
               {t(lang, key)}
             </span>
@@ -1162,16 +1190,18 @@ const Story = ({ lang }) => {
         transition: 'opacity 0.8s ease, transform 0.8s ease',
       }}>
         <div>
-          <div className="mono" style={{ color: 'var(--clay)' }}>{t(lang, 'story.eyebrow')}</div>
-          <div style={{ fontFamily: 'var(--f-display)', fontSize: 'clamp(36px, 5vw, 72px)', lineHeight: 0.98, marginTop: 14 }}>
+          <div className="mono" style={{ color: 'var(--clay-ink)' }}>{t(lang, 'story.eyebrow')}</div>
+          <h2 className="section-title" style={{ fontFamily: 'var(--f-display)', fontWeight: 400, fontSize: 'clamp(36px, 5vw, 72px)', lineHeight: 0.98, marginTop: 14 }}>
             {t(lang, 'story.title.l1')}<br/>
             <span style={{ fontStyle: 'italic', color: 'var(--clay)' }}>{t(lang, 'story.title.l2')}</span><br/>
             {t(lang, 'story.title.l3')}
-          </div>
+          </h2>
           <div style={{ marginTop: 24, width: isMobile ? '60%' : 280 }}>
             <img
               src="/chef-gher.webp"
-              alt="Chef Gher"
+              alt={t(lang, 'alt.chef')}
+              loading="lazy"
+              fetchpriority="low"
               style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', objectPosition: 'center top', borderRadius: 14, display: 'block' }}
             />
           </div>
@@ -1180,7 +1210,7 @@ const Story = ({ lang }) => {
           <p style={{ fontFamily: 'var(--f-sans)', fontSize: isMobile ? 16 : 19, lineHeight: 1.6, color: 'var(--ink-soft)', margin: 0 }}>
             {t(lang, 'story.body')}
           </p>
-          <p style={{ fontFamily: 'var(--f-display)', fontStyle: 'italic', fontSize: isMobile ? 22 : 30, color: 'var(--clay)', marginTop: 24, lineHeight: 1.25, marginBottom: 8 }}>
+          <p style={{ fontFamily: 'var(--f-display)', fontStyle: 'italic', fontSize: isMobile ? 24 : 30, color: 'var(--clay)', marginTop: 24, lineHeight: 1.25, marginBottom: 8 }}>
             {t(lang, 'story.quote')}
           </p>
           {t(lang, 'story.quoteGloss') && (
@@ -1194,8 +1224,8 @@ const Story = ({ lang }) => {
               <div className="mono" style={{ color: 'var(--ink-mute)', marginTop: 4 }}>{t(lang, 'story.stat.founded')}</div>
             </div>
             <div>
-              <div style={{ fontFamily: 'var(--f-display)', fontSize: isMobile ? 44 : 56, lineHeight: 1, color: 'var(--clay)' }}>4.8★</div>
-              <div className="mono" style={{ color: 'var(--ink-mute)', marginTop: 4 }}>{t(lang, 'story.stat.rating')}</div>
+              <div style={{ fontFamily: 'var(--f-display)', fontSize: isMobile ? 44 : 56, lineHeight: 1, color: 'var(--clay)' }}>{RATING_VALUE}★</div>
+              <div className="mono" style={{ color: 'var(--ink-mute)', marginTop: 4 }}>{RATING_SOURCE[lang] || RATING_SOURCE.de}</div>
             </div>
             <div>
               <div style={{ fontFamily: 'var(--f-display)', fontSize: isMobile ? 44 : 56, lineHeight: 1, color: 'var(--ink)' }}>25<span style={{ fontSize: 22 }}>min</span></div>
@@ -1263,11 +1293,98 @@ const Footer = ({ lang, onLang, phase }) => {
       }}>
         {t(lang, 'footer.thanksAll')}
       </div>
-      <div style={{ padding: `16px ${px} 28px`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid rgba(244,234,214,0.06)', color: 'rgba(244,234,214,0.45)', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ padding: `16px ${px} 28px`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid rgba(244,234,214,0.06)', color: 'rgba(244,234,214,0.72)', flexWrap: 'wrap', gap: 12 }}>
         <span className="mono">{t(lang, 'footer.copy')}</span>
         <LangPills lang={lang} onLang={onLang} tone="dark" />
       </div>
     </footer>
+  );
+};
+
+const FISH_ROWS = [
+  ['fish.salmon', 'fish.salmon.origin'],
+  ['fish.tuna', 'fish.tuna.origin'],
+  ['fish.ebi', 'fish.ebi.origin'],
+  ['fish.surimi', 'fish.surimi.origin'],
+];
+
+const FAQ_KEYS = [
+  ['faq.q.hours', 'faq.a.hours'],
+  ['faq.q.where', 'faq.a.where'],
+  ['faq.q.delivery', 'faq.a.delivery'],
+  ['faq.q.pickup', 'faq.a.pickup'],
+  ['faq.q.dinein', 'faq.a.dinein'],
+  ['faq.q.catering', 'faq.a.catering'],
+  ['faq.q.veg', 'faq.a.veg'],
+  ['faq.q.allergens', 'faq.a.allergens'],
+];
+
+function dishesTagged(lang, tag) {
+  const names = [];
+  for (const cat of Object.values(MENU)) {
+    for (const item of cat.items) {
+      if (!item.tags || item.tags.indexOf(tag) < 0) continue;
+      const tr = (ITEM_I18N[item.id] && (ITEM_I18N[item.id][lang] || ITEM_I18N[item.id].de)) || {};
+      names.push(tr.name || item.name);
+    }
+  }
+  return names.join(', ');
+}
+
+// Answers already on the site, plus Gerwin's allergen note and the fish declaration.
+// No per-dish allergen list and no allergen markup.
+const Faq = ({ lang }) => {
+  const isMobile = useIsMobile();
+  const px = isMobile ? '24px' : '56px';
+  const py = isMobile ? '64px' : '96px';
+  const vars = {
+    street: STREET,
+    city: POSTAL_CITY,
+    phone: PHONE_DISPLAY,
+    email: EMAIL,
+    veg: dishesTagged(lang, 'veg'),
+    vegan: dishesTagged(lang, 'vegan'),
+  };
+  const entries = FAQ_KEYS.map(([q, a]) => ({ q: t(lang, q), a: fill(t(lang, a), vars) }));
+  const fish = FISH_ROWS.map(([name, origin]) => ({ name: t(lang, name), origin: t(lang, origin) }));
+  const fishAnswer = fish.map(row => `${row.name}: ${row.origin}`).join('. ');
+  const entities = entries.concat([{ q: t(lang, 'faq.q.fish'), a: fishAnswer }]);
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: entities.map(({ q, a }) => ({
+      '@type': 'Question',
+      name: q,
+      acceptedAnswer: { '@type': 'Answer', text: a },
+    })),
+  };
+  return (
+    <section id="faq" style={{ background: 'var(--paper)', padding: `${py} ${px}`, borderTop: '1px solid rgba(26,20,16,0.06)' }}>
+      <div className="mono" style={{ color: 'var(--clay-ink)' }}>{t(lang, 'faq.eyebrow')}</div>
+      <h2 className="section-title" style={{ fontFamily: 'var(--f-display)', fontWeight: 400, fontSize: 'clamp(44px, 6vw, 80px)', lineHeight: 0.95, marginTop: 8 }}>
+        {t(lang, 'faq.title')}
+      </h2>
+      <div style={{ marginTop: 28, display: 'grid', gap: 22, maxWidth: 760 }}>
+        {entries.map(({ q, a }) => (
+          <div key={q}>
+            <h3 style={{ fontFamily: 'var(--f-display)', fontWeight: 400, fontStyle: 'italic', fontSize: isMobile ? 24 : 28, lineHeight: 1.15, margin: 0, color: 'var(--ink)' }}>{q}</h3>
+            <p style={{ fontFamily: 'var(--f-sans)', fontSize: 16, lineHeight: 1.55, color: 'var(--ink-soft)', margin: '8px 0 0' }}>{a}</p>
+          </div>
+        ))}
+        <div id="fish">
+          <h3 style={{ fontFamily: 'var(--f-display)', fontWeight: 400, fontStyle: 'italic', fontSize: isMobile ? 24 : 28, lineHeight: 1.15, margin: 0, color: 'var(--ink)' }}>{t(lang, 'faq.q.fish')}</h3>
+          <dl style={{ margin: '12px 0 0', display: 'grid', gap: 0 }}>
+            {fish.map(row => (
+              <div key={row.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, borderBottom: '1px solid rgba(26,20,16,0.1)', padding: '10px 0', fontFamily: 'var(--f-sans)', fontSize: 16 }}>
+                <dt style={{ margin: 0, color: 'var(--ink)' }}>{row.name}</dt>
+                <dd style={{ margin: 0, color: 'var(--ink-soft)' }}>{row.origin}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+    </section>
   );
 };
 
@@ -1282,6 +1399,8 @@ export const Website = () => {
   const dayStatus = shopDayStatus(now);
   const startLabel = formatDayMonth(RENOVATION.closedFrom, lang);
   const [splashDone, setSplashDone] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    if (window.__HIRAYA_PRERENDER__) return true;
     try { return !!sessionStorage.getItem('splash-seen'); } catch { return false; }
   });
   const handleSplashDone = () => {
@@ -1294,14 +1413,17 @@ export const Website = () => {
     <div style={{ width: '100%', background: 'var(--paper)', fontFamily: 'var(--f-sans)', color: 'var(--ink)' }}>
       {showSplash && <SplashIntro onDone={handleSplashDone} />}
       <Nav lang={lang} onLang={setLang} phase={phase} dayStatus={dayStatus} startLabel={startLabel} />
-      <Hero lang={lang} />
-      <MarqueeStrip />
-      <FusionStory lang={lang} />
-      <Menu lang={lang} layoutKey={`${phase}:${lang}`} />
-      <HowToOrder lang={lang} phase={phase} />
-      <LocationBlock lang={lang} phase={phase} startLabel={startLabel} />
-      <Catering lang={lang} />
-      <Story lang={lang} />
+      <main>
+        <Hero lang={lang} />
+        <MarqueeStrip />
+        <FusionStory lang={lang} />
+        <Menu lang={lang} layoutKey={`${phase}:${lang}`} />
+        <HowToOrder lang={lang} phase={phase} />
+        <LocationBlock lang={lang} phase={phase} startLabel={startLabel} />
+        <Catering lang={lang} />
+        <Story lang={lang} />
+        <Faq lang={lang} />
+      </main>
       <Footer lang={lang} onLang={setLang} phase={phase} />
     </div>
   );
