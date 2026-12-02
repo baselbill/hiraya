@@ -3,6 +3,20 @@
 // Edit here, not in website.jsx / i18n.js. Delivery terms ("Ø 25 min", "Min. CHF 30") are
 // translated prose in i18n.js (keys hero.delivery, hero.minOrder, menu.cta.body, how.s3.body).
 
+export const BUSINESS_NAME = 'Hiraya - Asian Fusion Sushi';
+export const PRICE_RANGE = 'CHF 10-40';
+
+// Public rating shown in the hero and the chef section. Refresh monthly:
+// change RATING_VALUE, and RATING_SOURCE if the winning platform changes.
+// Both figures read these constants. Do not duplicate the number in components.
+export const RATING_VALUE = '4.8';
+export const RATING_SOURCE = {
+  de: 'Google-Bewertungen',
+  fr: 'Avis Google',
+  it: 'Recensioni Google',
+  en: 'Google Reviews',
+};
+
 export const JUST_EAT_URL = 'https://www.just-eat.ch/en/menu/hiraya-asian-fusion-sushi';
 export const UBER_EATS_URL = 'https://www.ubereats.com/ch/store/hiraya-asian-fusion-sushi/uEHR2Y59RlCMq_zwBLf5_g';
 
@@ -10,10 +24,10 @@ export const PHONE_DISPLAY = '078 606 11 36';
 export const PHONE_TEL = '+41786061136';
 export const EMAIL = 'info@hiraya.ch';
 
-export const STREET = 'Paradiesstrasse 2';
+export const STREET = 'Paradiesstrasse 2A';
 export const POSTAL_CITY = '4102 Binningen';
-export const MAPS_URL = 'https://maps.google.com/?q=Paradiesstrasse+2,+4102+Binningen';
-export const MAPS_EMBED_URL = 'https://maps.google.com/maps?q=Hiraya+Asian+Fusion+Sushi,+Paradiesstrasse+2,+4102+Binningen,+Switzerland&output=embed&z=17';
+export const MAPS_URL = 'https://maps.google.com/?q=Paradiesstrasse+2A,+4102+Binningen';
+export const MAPS_EMBED_URL = 'https://maps.google.com/maps?q=Hiraya+-+Asian+Fusion+Sushi,+Paradiesstrasse+2A,+4102+Binningen,+Switzerland&output=embed&z=17';
 
 export const INSTAGRAM_URL = 'https://www.instagram.com/hiraya.basel';
 export const FACEBOOK_URL = 'https://www.facebook.com/profile.php?id=61585498220987';

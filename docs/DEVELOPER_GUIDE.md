@@ -26,7 +26,9 @@ The site is multilingual (DE, FR, IT, EN). It picks the language from the browse
 
 `Website` renders these sections in order:
 
-`SplashIntro` → `Nav` → `Hero` → `MarqueeStrip` → `FusionStory` → `Menu` → `HowToOrder` → `LocationBlock` → `Catering` → `Story` → `Footer`
+`SplashIntro` → `Nav` → `main` (`Hero` → `MarqueeStrip` → `FusionStory` → `Menu` → `HowToOrder` → `LocationBlock` → `Catering` → `Story` → `Faq`) → `Footer`
+
+The production build prerenders that `main` into `index.html` (German) and into `/en/`, `/fr/` and `/it/`. `/de/` is the same German page, with a canonical link to `https://hiraya.ch/`. `/menu` and `/kasse` are separate pages and are not prerendered.
 
 
 ### Conventions
@@ -118,7 +120,7 @@ Still open:
 2. **Originals remain in git history.** The repository is about 77 MB because of past commits of full-size photos. Rewriting history would fix it but is disruptive and was deliberately not done. If the repository is public, the originals are downloadable from GitHub.
 3. **Delivery claims are translated prose** (see the table in section 4) and are not covered by `config.js`.
 4. **JSON-LD in `index.html` duplicates `config.js`** (static HTML cannot import it). Update both together.
-5. **Language is client-side.** Search engines see the German shell only. Real fixes (pre-rendering, per-language URLs) would be a larger rebuild and are probably not worth it for a one-page local site.
+5. **Language URLs.** The homepage is prerendered in German, English, French and Italian (`/`, `/en/`, `/fr/`, `/it/`, plus a `/de/` alias of the German page). The language control links to those URLs. On `/` itself, a stored or browser language can still replace the German text after JavaScript runs.
 6. **`ITEM_I18N` and `MENU` are separate structures.** `npm run check` guards the link between them, but merging them would be tidier.
 7. **`docs/archive/`** is historical and may not match the live menu.
 8. **No linter, analytics or cookie banner.** Fine for a static site.

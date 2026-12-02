@@ -3,12 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Hiraya — Fusion-Sushi und Poke Bowls von Chef Gher in Binningen. Filipino-japanische Küche, frisch gerollt. Bestellen via Just Eat." />
+    <title>Hiraya - Asian Fusion Sushi in Binningen bei Basel</title>
+    <meta name="description" content="Hiraya - Asian Fusion Sushi in Binningen bei Basel: Fusion-Sushi und Poke Bowls von Chef Gher. Bestellen über Just Eat und Uber Eats." />
+    <link rel="canonical" href="https://hiraya.ch/" />
+    <link rel="alternate" hreflang="de" href="https://hiraya.ch/" />
+    <link rel="alternate" hreflang="en" href="https://hiraya.ch/en/" />
+    <link rel="alternate" hreflang="fr" href="https://hiraya.ch/fr/" />
+    <link rel="alternate" hreflang="it" href="https://hiraya.ch/it/" />
+    <link rel="alternate" hreflang="x-default" href="https://hiraya.ch/" />
     <meta name="google-site-verification" content="efSDp213cvQt1rO24OJeejTgZR00fXqoudVAxP4CV8k" />
-    <meta property="og:title" content="Hiraya · Fusion Sushi & Poke · Binningen" />
-    <meta property="og:description" content="Ang bunga ng pangarap · 平屋 — Filipino-japanische Fusionsküche, frisch gerollt in Binningen." />
-    <meta property="og:type" content="restaurant" />
-    <title>Hiraya · Fusion Sushi & Poke · Binningen</title>
+    <meta property="og:title" content="Hiraya - Asian Fusion Sushi in Binningen bei Basel" />
+    <meta property="og:description" content="Hiraya - Asian Fusion Sushi in Binningen bei Basel: Fusion-Sushi und Poke Bowls von Chef Gher. Bestellen über Just Eat und Uber Eats." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://hiraya.ch/" />
+    <meta property="og:image" content="https://hiraya.ch/hiraya-storefront.webp" />
+    <meta property="og:image:alt" content="Hiraya, Paradiesstrasse 2A, Binningen" />
+    <meta property="og:locale" content="de_CH" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Hiraya - Asian Fusion Sushi in Binningen bei Basel" />
+    <meta name="twitter:description" content="Hiraya - Asian Fusion Sushi in Binningen bei Basel: Fusion-Sushi und Poke Bowls von Chef Gher. Bestellen über Just Eat und Uber Eats." />
+    <meta name="twitter:image" content="https://hiraya.ch/hiraya-storefront.webp" />
     <link rel="icon" href="/favicon.ico" sizes="48x48">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -16,6 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Familjen+Grotesk:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+    <script>document.documentElement.classList.add('js')</script>
     <!-- Structured data for search engines. Keep in sync with src/config.js (address, phone, hours, links).
          Closure dates are placeholders filled from RENOVATION in src/config.js at dev/build
          (this file cannot import modules). specialOpeningHoursSpecification overrides the
@@ -26,19 +41,25 @@
     {
       "@context": "https://schema.org",
       "@type": "Restaurant",
-      "name": "Hiraya Asian Fusion Sushi",
+      "@id": "https://hiraya.ch/#restaurant",
+      "name": "Hiraya - Asian Fusion Sushi",
       "url": "https://hiraya.ch/",
       "image": "https://hiraya.ch/hiraya-storefront.webp",
       "servesCuisine": ["Sushi", "Poke", "Filipino-Japanese fusion"],
+      "priceRange": "CHF 10-40",
       "telephone": "+41786061136",
       "email": "info@hiraya.ch",
+      "hasMenu": "https://hiraya.ch/#menu",
+      "hasMap": "https://maps.google.com/?q=Paradiesstrasse+2A,+4102+Binningen",
       "address": {
         "@type": "PostalAddress",
-        "streetAddress": "Paradiesstrasse 2",
+        "streetAddress": "Paradiesstrasse 2A",
         "postalCode": "4102",
         "addressLocality": "Binningen",
         "addressCountry": "CH"
       },
+      "areaServed": ["Binningen", "Bottmingen", "Allschwil"],
+      "founder": { "@type": "Person", "name": "Gerwin Tenong" },
       "openingHoursSpecification": [
         { "@type": "OpeningHoursSpecification", "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"], "opens": "11:30", "closes": "14:00" },
         { "@type": "OpeningHoursSpecification", "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"], "opens": "17:00", "closes": "20:00" }
@@ -53,9 +74,16 @@
           "description": "Wegen Umbau geschlossen. Keine Abholung, kein Walk-in. Lieferung über Just Eat und Uber Eats, bis Ende April 2027."
         }
       ],
+      "potentialAction": [
+        { "@type": "OrderAction", "target": "https://www.just-eat.ch/en/menu/hiraya-asian-fusion-sushi" },
+        { "@type": "OrderAction", "target": "https://www.ubereats.com/ch/store/hiraya-asian-fusion-sushi/uEHR2Y59RlCMq_zwBLf5_g" }
+      ],
       "sameAs": [
         "https://www.instagram.com/hiraya.basel",
-        "https://www.facebook.com/profile.php?id=61585498220987"
+        "https://www.facebook.com/profile.php?id=61585498220987",
+        "https://www.just-eat.ch/en/menu/hiraya-asian-fusion-sushi",
+        "https://www.ubereats.com/ch/store/hiraya-asian-fusion-sushi/uEHR2Y59RlCMq_zwBLf5_g",
+        "https://maps.google.com/?q=Paradiesstrasse+2A,+4102+Binningen"
       ]
     }
     </script>

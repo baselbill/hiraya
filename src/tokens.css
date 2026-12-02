@@ -15,10 +15,12 @@
 
   /* brand */
   --clay:       #c2492a;
+  /* Small text on light backgrounds. Display type keeps --clay. */
+  --clay-ink:   #af372a;
   --clay-deep:  #8f2f1b;
   --ember:      #e07a3c;
   --saffron:    #e5a430;
-  --moss:       #5b6c3a;
+  --moss:       #58673a;
   --teal:       #1d3a3f;
   --teal-deep:  #122528;
 
@@ -59,6 +61,14 @@ button { cursor: pointer; }
 
 /* rich text: italic <i> uses --rich-color */
 .rich i { font-style: italic; color: var(--rich-color, var(--clay)); }
+
+/* Section titles are h2 so the outline is h1 → h2 → h3, without the
+   browser's bold heading defaults changing the display type. */
+h2.section-title { font-weight: 400; margin: 0; }
+
+/* Collapsed menu rows stay in the HTML for crawlers. The js class is set
+   in index.html before paint, so visitors still see the teaser only. */
+html.js .menu-rest { display: none; }
 
 /* hide scrollbar on category nav pill row */
 .menu-cat-nav::-webkit-scrollbar { display: none; }

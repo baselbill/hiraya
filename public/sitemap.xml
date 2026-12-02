@@ -1,6 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://hiraya.ch/</loc>
+    <lastmod>2026-12-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="de" href="https://hiraya.ch/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hiraya.ch/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://hiraya.ch/fr/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://hiraya.ch/it/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hiraya.ch/"/>
+  </url>
+  <url>
+    <loc>https://hiraya.ch/en/</loc>
+    <lastmod>2026-12-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="de" href="https://hiraya.ch/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hiraya.ch/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://hiraya.ch/fr/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://hiraya.ch/it/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hiraya.ch/"/>
+  </url>
+  <url>
+    <loc>https://hiraya.ch/fr/</loc>
+    <lastmod>2026-12-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="de" href="https://hiraya.ch/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hiraya.ch/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://hiraya.ch/fr/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://hiraya.ch/it/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hiraya.ch/"/>
+  </url>
+  <url>
+    <loc>https://hiraya.ch/it/</loc>
+    <lastmod>2026-12-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="de" href="https://hiraya.ch/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hiraya.ch/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://hiraya.ch/fr/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://hiraya.ch/it/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hiraya.ch/"/>
   </url>
 </urlset>

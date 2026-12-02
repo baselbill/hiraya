@@ -1,6 +1,4 @@
 User-agent: *
 Allow: /
-Disallow: /menu
-Disallow: /menu/
 
 Sitemap: https://hiraya.ch/sitemap.xml
