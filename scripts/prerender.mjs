@@ -102,10 +102,10 @@ try {
     if (!body.includes('11:30')) throw new Error(`${lang}: prerender missed the hours`);
     if (!body.includes('id="faq"')) throw new Error(`${lang}: prerender missed the FAQ`);
     const notes = {
-      de: ['Wir geben Ihnen gerne detaillierte Informationen', 'Fischdeklaration', 'Norwegen', 'Vietnam/Indien'],
-      en: ['Please let us know about your allergies in advance', 'Fish declaration', 'Norway', 'Vietnam/India'],
-      fr: ['allergènes possibles', 'Déclaration du poisson', 'Norvège', 'Vietnam/Inde'],
-      it: ['possibili allergeni', 'Dichiarazione del pesce', 'Norvegia', 'Vietnam/India'],
+      de: ['Wir geben Ihnen gerne detaillierte Informationen', 'Fischdeklaration', 'Norwegen, Schottland', 'Vietnam, Philippinen', 'Crevetten'],
+      en: ['Please let us know about your allergies in advance', 'Fish declaration', 'Norway, Scotland', 'Vietnam, Philippines', 'Prawns'],
+      fr: ['allergènes possibles', 'Déclaration du poisson', 'Norvège, Écosse', 'Crevettes'],
+      it: ['possibili allergeni', 'Dichiarazione del pesce', 'Norvegia, Scozia', 'Gamberi'],
     };
     for (const needle of notes[lang]) {
       if (!body.includes(needle)) throw new Error(`${lang}: prerender missed "${needle}"`);
