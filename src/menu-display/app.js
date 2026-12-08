@@ -205,18 +205,38 @@ function viewportSize() {
   };
 }
 
+// iPadOS draws the Fullscreen API's exit control itself: a grey rounded square
+// with an X, fixed to the top-left, which never hides. It is not a page
+// element, so it cannot be moved, shrunk, or auto-hidden, and it covers the
+// section title. The Home Screen board is already fullscreen via the manifest
+// and does not show that button. Safari on iPadOS 13+ uses a desktop Mac UA.
+function iosPersistentFullscreenExit() {
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod|CriOS|FxiOS|EdgiOS/.test(ua)) return true;
+  return (navigator.maxTouchPoints || 0) > 1 && /Mac/.test(`${navigator.platform || ''} ${ua}`);
+}
+
+function activeFullscreen() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
 function fit() {
   if (PRINT) {
     document.getElementById('stage').style.height = 'auto';
     return;
   }
   const { w, h } = viewportSize();
+  // If that exit control is actually on screen, keep the board clear of it.
+  // The button is about 80px; 112 leaves a gap so the title stays whole.
+  const pad = iosPersistentFullscreenExit() && activeFullscreen() ? 112 : 0;
+  const availW = Math.max(1, w - pad);
+  const availH = Math.max(1, h - pad);
   // 16:9 stays 1080 tall. Taller screens (16:10, 4:3) grow the stage so type is not cropped.
-  const stageH = Math.max(1080, Math.round(1920 * h / w));
+  const stageH = Math.max(1080, Math.round(1920 * availH / availW));
   const st = document.getElementById('stage');
   st.style.height = stageH + 'px';
-  const sc = Math.min(w / 1920, h / stageH);
-  st.style.transform = `translate(${(w - 1920 * sc) / 2}px,${(h - stageH * sc) / 2}px) scale(${sc})`;
+  const sc = Math.min(availW / 1920, availH / stageH);
+  st.style.transform = `translate(${pad + (availW - 1920 * sc) / 2}px,${pad + (availH - stageH * sc) / 2}px) scale(${sc})`;
 }
 
 let cur = 0;
@@ -290,8 +310,10 @@ function tick(now) {
 }
 
 function requestFullscreenOnce() {
-  if (document.fullscreenElement) return;
+  if (activeFullscreen()) return;
   if (matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches) return;
+  // A tap must not summon the iPad exit button. Slide changes still run.
+  if (iosPersistentFullscreenExit()) return;
   const el = document.documentElement;
   const req = el.requestFullscreen || el.webkitRequestFullscreen;
   if (req) req.call(el).catch(() => {});
@@ -323,6 +345,8 @@ function watchForDeploy() {
 build();
 fit();
 addEventListener('resize', fit);
+document.addEventListener('fullscreenchange', fit);
+document.addEventListener('webkitfullscreenchange', fit);
 if (window.visualViewport) {
   visualViewport.addEventListener('resize', fit);
   visualViewport.addEventListener('scroll', fit);
