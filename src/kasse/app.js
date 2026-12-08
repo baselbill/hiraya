@@ -176,10 +176,12 @@ function shell() {
       <span class="preview-tag">${esc(t('preview'))}</span>
       <span class="sync" data-sync>${esc(syncLabel())}</span>
       ${langToggle()}
-      <button type="button" class="nav" data-view="order" aria-pressed="${state.view === 'order'}">${esc(t('till'))}</button>
-      <button type="button" class="nav" data-view="open" aria-pressed="${state.view === 'open'}">${esc(t('open'))}</button>
-      <button type="button" class="nav" data-view="today" aria-pressed="${state.view === 'today'}">${esc(t('today'))}</button>
-      <button type="button" class="nav" data-lock>${esc(t('lock'))}</button>
+      <div class="navs">
+        <button type="button" class="nav" data-view="order" aria-pressed="${state.view === 'order'}">${esc(t('till'))}</button>
+        <button type="button" class="nav" data-view="open" aria-pressed="${state.view === 'open'}">${esc(t('open'))}</button>
+        <button type="button" class="nav" data-view="today" aria-pressed="${state.view === 'today'}">${esc(t('today'))}</button>
+        <button type="button" class="nav" data-lock>${esc(t('lock'))}</button>
+      </div>
     </header>
     <div class="stage ${state.view === 'order' ? 'order' : ''} ${state.view === 'order' && wide ? 'wide' : ''}">
       ${state.view === 'order' ? orderView(wide) : state.view === 'open' ? openView() : state.view === 'detail' ? detailView() : todayView()}
@@ -244,7 +246,7 @@ function ticketInner(wide) {
       <textarea data-note placeholder="${esc(t('note'))}" rows="2">${esc(state.note)}</textarea>
     </div>
     <div class="foot">
-      ${wide ? '' : `<button type="button" class="wide-btn ghost" data-cart style="background:#2a221c;color:#f4ead6">${state.cartOpen ? esc(t('menu')) : esc(t('cart'))}</button>`}
+      ${wide ? '' : `<button type="button" class="wide-btn ghost" data-cart style="background:#faf3e2;color:#1a1410">${state.cartOpen ? esc(t('menu')) : esc(t('cart'))}</button>`}
       <div class="total">${money(totalOf(state.lines))}</div>
       <button type="button" class="save" data-save ${state.lines.length ? '' : 'disabled'}>${esc(t('save'))}</button>
     </div>`
