@@ -550,7 +550,23 @@ function paintSync() {
   if (el) el.textContent = syncLabel()
 }
 
-window.addEventListener('resize', () => { if (state.unlocked) render() })
+function fitScreen() {
+  try {
+    const vv = window.visualViewport
+    const h = Math.round((vv && vv.height) || window.innerHeight)
+    if (h > 0) document.documentElement.style.setProperty('--kasse-h', h + 'px')
+    if (vv && vv.offsetTop) window.scrollTo(0, vv.offsetTop)
+  } catch { /* the stylesheet fallback still fits the small viewport */ }
+}
+fitScreen()
+window.addEventListener('resize', () => {
+  fitScreen()
+  if (state.unlocked) render()
+})
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', fitScreen)
+  window.visualViewport.addEventListener('scroll', fitScreen)
+}
 window.addEventListener('online', () => { flushQueue().then(paintSync).catch(paintSync) })
 setInterval(() => { flushQueue().then(paintSync).catch(paintSync) }, 60000)
 
