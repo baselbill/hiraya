@@ -245,7 +245,34 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   gap: 8px;
 }
 .item.pick { border-color: var(--clay); }
-.item .nm { font-size: 20px; font-weight: 700; line-height: 1.15; color: var(--ink); }
+.item .nm { font-size: 20px; font-weight: 700; line-height: 1.15; color: var(--ink); display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.search { grid-column: 1 / -1; }
+.search input {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  padding: 0 14px;
+  font-size: 16px;
+}
+.star {
+  border: 0;
+  background: transparent;
+  color: #b7a894;
+  font-size: 24px;
+  min-width: 44px;
+  min-height: 44px;
+  line-height: 1;
+}
+.star[aria-pressed="true"] { color: var(--saffron); }
+.vat-line { font-size: 14px; color: #e4d5c0; margin-top: 2px; }
+.ticket header, .ticket .fields, .ticket .foot { flex-shrink: 0; }
+.modes + .modes { margin-top: 8px; }
+.modes.service button, .modes.presets button { min-height: 48px; font-size: 15px; }
+.qty button[data-line-off] { width: 48px; font-size: 14px; background: #3a312a; color: var(--linen); border: 2px solid var(--line); }
+.qty button[data-line-off][aria-pressed="true"] { background: var(--saffron); color: var(--ink); border-color: var(--saffron); }
 .item .meta { display: flex; gap: 6px; flex-wrap: wrap; }
 .badge {
   font-family: var(--f-mono);
