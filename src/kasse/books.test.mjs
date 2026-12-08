@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addDays, rangeFor, closedDayDecision, expectedCash, summarize, voids, report, searchReceipts, groupByDate, round2,
+  addDays, rangeFor, closedDayDecision, expectedCash, summarize, voids, report, searchReceipts, groupByDate, round2, vatKey, csvDocument,
 } from './books.js'
 
 const sale = (extra) => ({
@@ -60,4 +60,23 @@ test('receipt search matches number, amount and name, then groups by date', () =
   assert.equal(summed.items[0].name, 'Miso')
   assert.equal(summed.items[0].qty, 4)
   assert.equal(summed.days.length, 2)
+  const dayNet = round2(summed.days.reduce((sum, day) => sum + day.net, 0))
+  assert.equal(dayNet, summed.net)
+})
+
+test('an unknown VAT rate is not filed as 2.6 percent', () => {
+  assert.equal(vatKey(0), '')
+  assert.equal(vatKey(0.081), '0.081')
+  const totals = summarize([sale({
+    lines: [{ vatRate: 0, vatChf: 3, netChf: 17 }],
+  })])
+  assert.equal(totals.vat['0.026'].vat, 0)
+  assert.equal(totals.vat['0.081'].vat, 0)
+})
+
+test('a CSV keeps German letters for Excel', () => {
+  const file = csvDocument('name\nKäse,Zürich\n')
+  assert.equal(file.charCodeAt(0), 0xfeff)
+  assert.ok(file.includes('Käse'))
+  assert.ok(file.includes('Zürich'))
 })

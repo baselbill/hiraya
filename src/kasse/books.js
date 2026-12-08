@@ -4,6 +4,18 @@ export function round2(n) {
   return Math.round((Number(n) || 0) * 100) / 100
 }
 
+export function vatKey(rate) {
+  const n = Number(rate)
+  if (Math.abs(n - 0.081) < 0.0001) return '0.081'
+  if (Math.abs(n - 0.026) < 0.0001) return '0.026'
+  return ''
+}
+
+export function csvDocument(text) {
+  const body = String(text ?? '').replace(/^\uFEFF/, '')
+  return `\uFEFF${body}`
+}
+
 export function addDays(iso, days) {
   const [y, m, d] = String(iso).split('-').map(Number)
   const date = new Date(Date.UTC(y, m - 1, d))
@@ -85,12 +97,12 @@ export function summarize(orders, moves = [], starting = 0) {
     const lines = order.lines || []
     if (lines.some(line => line.vatChf != null || line.vat_chf != null)) {
       for (const line of lines) {
-        const rate = Number(line.vatRate != null ? line.vatRate : line.vat_rate)
-        const key = Math.abs(rate - 0.081) < 0.0001 ? '0.081' : '0.026'
+        const key = vatKey(line.vatRate != null ? line.vatRate : line.vat_rate)
+        if (!key) continue
         vat[key].vat = round2(vat[key].vat + Number(line.vatChf != null ? line.vatChf : line.vat_chf || 0))
         vat[key].net = round2(vat[key].net + Number(line.netChf != null ? line.netChf : line.net_chf || 0))
       }
-    } else {
+    } else if (order.service === 'dine-in' || order.service === 'takeout' || order.service === 'delivery') {
       const key = order.service === 'dine-in' ? '0.081' : '0.026'
       vat[key].vat = round2(vat[key].vat + Number(order.vatChf || order.vat_chf || 0))
       vat[key].net = round2(vat[key].net + Number(order.netChf || order.net_chf || 0))
@@ -152,12 +164,19 @@ export function report(orders, { from, to }) {
   const items = new Map()
   const hours = {}
   const days = {}
+  for (const order of inRange) {
+    if (order.status !== 'paid' && order.status !== 'refunded') continue
+    const discount = Number(order.discountChf || order.discount_chf || 0)
+    const total = Number(order.total || 0)
+    const day = days[order.day] || (days[order.day] = { orders: 0, gross: 0, discounts: 0, refunds: 0, net: 0 })
+    day.gross = round2(day.gross + total + discount)
+    day.discounts = round2(day.discounts + discount)
+    if (order.status === 'paid') day.orders += 1
+    else day.refunds = round2(day.refunds + total)
+  }
   for (const order of paid) {
     const hour = hourOf(order.createdAt || order.created_at)
     if (hour) hours[hour] = round2((hours[hour] || 0) + Number(order.total || 0))
-    days[order.day] = days[order.day] || { orders: 0, gross: 0, refunds: 0, net: 0 }
-    days[order.day].orders += 1
-    days[order.day].gross = round2(days[order.day].gross + Number(order.total || 0))
     for (const line of order.lines || []) {
       const name = line.name || line.item || ''
       const hit = items.get(name) || { name, qty: 0, revenue: 0 }
@@ -166,11 +185,7 @@ export function report(orders, { from, to }) {
       items.set(name, hit)
     }
   }
-  for (const order of inRange.filter(item => item.status === 'refunded')) {
-    days[order.day] = days[order.day] || { orders: 0, gross: 0, refunds: 0, net: 0 }
-    days[order.day].refunds = round2(days[order.day].refunds + Number(order.total || 0))
-  }
-  for (const day of Object.values(days)) day.net = round2(day.gross - day.refunds)
+  for (const day of Object.values(days)) day.net = round2(day.gross - day.discounts - day.refunds)
   return {
     ...totals,
     items: [...items.values()].sort((a, b) => b.revenue - a.revenue || b.qty - a.qty),

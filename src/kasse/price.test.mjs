@@ -38,6 +38,15 @@ test('a percent discount reduces the line and the charge total', () => {
   assert.ok(order.charged < order.menu)
 })
 
+test('a small order discount never makes a line more expensive', () => {
+  const rows = priceLines(Array.from({ length: 8 }, () => ({ unit: 1, qty: 1 })), { orderAmount: 0.05 })
+  const priced = sumPriced(rows)
+  assert.equal(priced.charged, 7.95)
+  assert.equal(priced.orderShare, 0.05)
+  assert.ok(rows.every(row => row.charged <= row.menu))
+  assert.ok(rows.every(row => row.orderShare >= 0))
+})
+
 test('a negative discount amount cannot raise the price', () => {
   const priced = sumPriced(priceLines([{ unit: 20, qty: 1 }], { orderAmount: -5, orderPercent: -10 }))
   assert.equal(priced.charged, 20)
