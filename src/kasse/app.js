@@ -6,7 +6,7 @@ import { enqueueOrder, enqueueCorrection, enqueueShift, enqueueMove, querySheet,
 import { viewportChange } from './viewport.js'
 import { sourceField } from './source.js'
 import { priceLines, sumPriced } from './price.js'
-import { summarize, voids, rangeFor, addDays, report, searchReceipts, groupByDate, sheetToOrders, currentPay } from './books.js'
+import { summarize, voids, rangeFor, addDays, report, searchReceipts, groupByDate, sheetToOrders, currentPay, vatKey, csvDocument } from './books.js'
 
 const catalog = buildCatalog(rawMenu)
 const PICKUP = ['asap', '+15', '+30', '+45']
@@ -296,11 +296,14 @@ function todayOrders() {
 function render() {
   document.documentElement.lang = state.lang
   const scroll = document.querySelector('.items')?.scrollTop || 0
+  const lineScroll = document.querySelector('.lines')?.scrollTop || 0
   const reveal = revealLineId
   revealLineId = null
   app.innerHTML = state.unlocked ? shell() : pinScreen()
   const items = document.querySelector('.items')
   if (items) items.scrollTop = scroll
+  const lines = document.querySelector('.lines')
+  if (lines && !reveal) lines.scrollTop = lineScroll
   bind()
   if (reveal) revealLine(reveal)
 }
@@ -441,6 +444,7 @@ function ticketInner(wide) {
     state.service ? `${t('vat')} ${rateLabel(priced.rate)} ${money(priced.vat)}` : '',
     priced.discount > 0 ? `${t('discounts')} ${discountLabel(priced.discount)}` : '',
   ].filter(Boolean).join(' · ')
+  const metaLine = `<div class="vat-line" data-ticket-meta>${esc(meta)}</div>`
   return `<header>
       <div class="modes service">${services}</div>
       <button type="button" class="details-chip" data-details>${esc(detailsSummary())}</button>
@@ -448,7 +452,7 @@ function ticketInner(wide) {
     <div class="lines">${lines || `<div class="empty">${esc(t('empty'))}</div>`}</div>
     <div class="foot">
       ${wide ? '' : `<button type="button" class="wide-btn ghost" data-cart style="background:#faf3e2;color:#1a1410">${state.cartOpen ? esc(t('menu')) : esc(t('cart'))}</button>`}
-      <div><div class="total">${money(priced.charged)}</div>${meta ? `<div class="vat-line">${esc(meta)}</div>` : ''}</div>
+      <div><div class="total">${money(priced.charged)}</div>${metaLine}</div>
       <button type="button" class="save" data-save ${state.lines.length && state.service ? '' : 'disabled'}>${esc(t('save'))}</button>
     </div>`
 }
@@ -740,7 +744,7 @@ function shiftView() {
     ${shift.closedAt ? `<p>${esc(t('counted'))} ${money(shift.countedCash)} · ${esc(t('difference'))} ${money(shift.difference)}</p>` : `
       <label>${esc(t('counted'))}</label>
       <input data-counted inputmode="decimal" value="${esc(state.counted)}" />
-      <p>${esc(t('difference'))}: ${difference == null ? '—' : money(difference)}</p>
+      <p data-diff>${esc(t('difference'))}: ${difference == null ? '—' : money(difference)}</p>
       <button type="button" class="save" data-close-day ${state.counted === '' ? 'disabled' : ''}>${esc(t('closeDay'))}</button>`}
   </div>`
 }
@@ -774,7 +778,7 @@ function receiptsView() {
     <div class="filters">${methods}</div>
     <div class="filters">${services}</div>
     <button type="button" data-export-receipts>${esc(t('exportReceipts'))}</button>
-    ${detail || groups || `<p>${esc(t('noItems'))}</p>`}
+    <div data-receipt-results>${detail || groups || `<p>${esc(t('noItems'))}</p>`}</div>
   </div>`
 }
 
@@ -924,10 +928,7 @@ function bind() {
   }))
   app.querySelector('[data-search]')?.addEventListener('input', (e) => {
     state.query = e.target.value
-    const pos = e.target.selectionStart
-    render()
-    const input = app.querySelector('[data-search]')
-    if (input) { input.focus(); input.setSelectionRange(pos, pos) }
+    if (!refreshMenuItems()) render()
   })
   app.querySelectorAll('[data-pickup]').forEach(btn => btn.addEventListener('click', () => { state.pickup = btn.dataset.pickup; render() }))
   app.querySelector('[data-customer]')?.addEventListener('input', (e) => { state.customer = e.target.value })
@@ -1121,8 +1122,8 @@ function vatSplit(orders) {
   const split = {}
   for (const order of orders) {
     for (const line of order.lines || []) {
-      if (line.vatRate == null) continue
-      const key = Math.abs(line.vatRate - 0.081) < 0.0001 ? '0.081' : '0.026'
+      const key = vatKey(line.vatRate)
+      if (!key) continue
       split[key] = round2((split[key] || 0) + (line.vatChf || 0))
     }
   }
@@ -1327,7 +1328,7 @@ function downloadCsv() {
       ].map(csvEscape).join(','))
     })
   }
-  const blob = new Blob([csv.join('\n')], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob([csvDocument(csv.join('\n'))], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = `hiraya-${day}.csv`
@@ -1353,15 +1354,91 @@ let bossReady = false
 function trackInput(selector, assign) {
   const el = app.querySelector(selector)
   el?.addEventListener('input', (e) => {
-    const pos = e.target.selectionStart
     assign(e.target.value)
-    render()
-    const next = app.querySelector(selector)
-    if (next) {
-      next.focus()
-      if (pos != null) next.setSelectionRange(pos, pos)
-    }
+    if (selector === '[data-order-chf]') paintTicketMoney()
+    else if (selector === '[data-receipt-q]') refreshReceiptResults()
+    else if (selector === '[data-counted]') paintDifference()
   })
+}
+
+function paintTicketMoney() {
+  const rows = pricedLines()
+  const priced = payableSummary(rows)
+  for (const row of rows) {
+    const amt = document.querySelector(`[data-line-id="${CSS.escape(row.line.id)}"] .amt`)
+    if (amt) amt.textContent = money(row.charged)
+  }
+  const total = document.querySelector('.ticket .total')
+  if (total) total.textContent = money(priced.charged)
+  const meta = document.querySelector('[data-ticket-meta]')
+  if (meta) {
+    const bits = [
+      state.service ? `${t('vat')} ${rateLabel(priced.rate)} ${money(priced.vat)}` : '',
+      priced.discount > 0 ? `${t('discounts')} ${discountLabel(priced.discount)}` : '',
+    ].filter(Boolean)
+    meta.textContent = bits.join(' · ')
+  }
+  const chip = document.querySelector('[data-details]')
+  if (chip) chip.textContent = detailsSummary()
+}
+
+function paintDifference() {
+  const el = document.querySelector('[data-diff]')
+  const shift = todayShift()
+  if (!el || !shift) return
+  const counted = Number(state.counted)
+  const difference = state.counted !== '' && Number.isFinite(counted) ? round2(counted - shiftTotals(shift).expected) : null
+  el.textContent = `${t('difference')}: ${difference == null ? '—' : money(difference)}`
+}
+
+function refreshMenuItems() {
+  const section = catalog.find(s => s.id === state.section) || catalog[0]
+  const box = document.querySelector('.items')
+  const search = box?.querySelector('.search')
+  if (!box || !search) return false
+  ;[...box.children].forEach(child => { if (child !== search) child.remove() })
+  const html = visibleItems(section).map(itemCard).join('') || `<p>${esc(t('noItems'))}</p>`
+  box.insertAdjacentHTML('beforeend', html)
+  bindMenuCards(box)
+  return true
+}
+
+function bindMenuCards(root) {
+  root.querySelectorAll('[data-add]').forEach(btn => {
+    const item = findItem(btn.dataset.add)
+    const size = item?.sizes.find(s => s.id === btn.dataset.sizeId)
+    btn.addEventListener('pointerdown', (e) => armLongPress(e, item))
+    btn.addEventListener('click', () => {
+      if (suppressClick) { suppressClick = false; return }
+      if (item && size) addLine(item, size)
+    })
+  })
+  root.querySelectorAll('[data-size]').forEach(btn => btn.addEventListener('click', (e) => {
+    e.stopPropagation()
+    const item = findItem(btn.dataset.size)
+    const size = item?.sizes.find(s => s.id === btn.dataset.sizeId)
+    state.sizeFor = null
+    if (item && size) addLine(item, size)
+  }))
+  root.querySelectorAll('[data-fav]').forEach(btn => btn.addEventListener('click', (e) => {
+    e.stopPropagation()
+    const favs = favSet()
+    if (favs.has(btn.dataset.fav)) favs.delete(btn.dataset.fav)
+    else favs.add(btn.dataset.fav)
+    localStorage.setItem(FAV_KEY, JSON.stringify([...favs]))
+    render()
+  }))
+}
+
+function refreshReceiptResults() {
+  const box = document.querySelector('[data-receipt-results]')
+  if (!box) return
+  const open = receiptOrders().find(order => order.id === state.receiptId)
+  const detail = open ? box.querySelector('.detail-card') : null
+  if (detail) return
+  const groups = groupByDate(receiptOrders()).map(([day, rows]) => `<section><h2>${esc(day)}</h2>${rows.map(order => `<button type="button" class="order-row" data-receipt="${esc(order.id)}"><span>${esc(t('nr'))} ${esc(order.seq)} · ${esc(order.customer)} · ${esc(methodLabel(currentPay(order)))}</span><span>${money(order.total)}</span></button>`).join('')}</section>`).join('')
+  box.innerHTML = groups || `<p>${esc(t('noItems'))}</p>`
+  box.querySelectorAll('[data-receipt]').forEach(btn => btn.addEventListener('click', () => { state.receiptId = btn.dataset.receipt; render() }))
 }
 
 function ensureBoss(order, run) {
@@ -1476,7 +1553,7 @@ function exportReport() {
 }
 
 function downloadText(name, text) {
-  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob([csvDocument(text)], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = name
