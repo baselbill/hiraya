@@ -287,24 +287,117 @@ function noteSection(index) {
   track(`menu-section-${slideSlug(slide)}`, slideLabel(slide));
 }
 
+let booted = false;
+let turning = false;
+let turnToken = 0;
+let flipOK;
+
+// +1 turns the sheet away to the left (next, including last → first).
+// -1 brings the previous sheet back to the right.
+function turnDirection(from, to, n) {
+  const d = (to - from + n) % n;
+  if (d === 0) return 0;
+  return d <= n / 2 ? 1 : -1;
+}
+
+function supportsPageFlip() {
+  if (!window.CSS || !CSS.supports || !CSS.supports('transform-style', 'preserve-3d')) return false;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;left:0;top:0;width:8px;height:8px;transform:rotateY(-50deg);opacity:0;pointer-events:none';
+  document.body.appendChild(probe);
+  const matrix = getComputedStyle(probe).transform || '';
+  probe.remove();
+  return matrix.startsWith('matrix3d');
+}
+
+function pageTurnMode() {
+  if (flipOK === undefined) flipOK = supportsPageFlip();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 'fade';
+  return flipOK ? 'flip' : 'slide';
+}
+
+function settleSlides(ss) {
+  ss.forEach((s, k) => {
+    s.classList.remove('turn-forward', 'turn-back', 'turn-under');
+    s.classList.toggle('on', k === cur);
+  });
+}
+
+function holdTurn(done, ms) {
+  turning = true;
+  const token = ++turnToken;
+  let closed = false;
+  const close = () => {
+    if (closed || token !== turnToken) return;
+    closed = true;
+    document.removeEventListener('animationend', onEnd);
+    clearTimeout(timer);
+    done();
+    if (token === turnToken) turning = false;
+  };
+  const onEnd = (ev) => {
+    if (ev.pseudoElement) return;
+    const name = ev.animationName || '';
+    if (!name.startsWith('page-')) return;
+    if (!ev.target.classList || !ev.target.classList.contains('slide')) return;
+    close();
+  };
+  document.addEventListener('animationend', onEnd);
+  const timer = setTimeout(close, ms);
+}
+
 function show(i, guest) {
   const ss = [...document.querySelectorAll('.slide')];
-  cur = (i + ss.length) % ss.length;
+  const n = ss.length;
+  if (!n || turning) return;
+  const next = (i % n + n) % n;
+  if (booted && next === cur) return;
+
+  const from = cur;
+  const dir = booted ? turnDirection(from, next, n) : 0;
+  cur = next;
   if (guest) noteSection(cur);
-  ss.forEach((s, k) => s.classList.toggle('on', k === cur));
   [...document.querySelectorAll('#prog .seg')].forEach((s, k) => {
     s.classList.toggle('done', k < cur);
     s.querySelector('i').style.transform = k < cur ? 'scaleX(1)' : 'scaleX(0)';
   });
+  // Swipes and the auto-advance both start the 11s clock over, so a guest
+  // turn is not followed at once by another flip.
   t0 = performance.now();
+
+  const mode = pageTurnMode();
+  document.documentElement.dataset.turn = mode;
+  const animate = booted && dir !== 0 && mode !== 'fade';
+  if (!animate) {
+    if (booted && mode === 'fade') void document.body.offsetWidth;
+    settleSlides(ss);
+    if (booted && mode === 'fade') holdTurn(() => {}, 360);
+    booted = true;
+    return;
+  }
+
+  const outgoing = ss[from];
+  const incoming = ss[next];
+  if (dir > 0) {
+    incoming.classList.add('on');
+    outgoing.classList.remove('on');
+    outgoing.classList.add('turn-forward');
+  } else {
+    outgoing.classList.remove('on');
+    outgoing.classList.add('turn-under');
+    incoming.classList.add('on', 'turn-back');
+  }
+  booted = true;
+  holdTurn(() => settleSlides(ss), 900);
 }
 
-function tick(now) {
+function tick() {
+  const now = performance.now();
   const seg = document.querySelectorAll('#prog .seg')[cur];
   if (!PIN) {
     const f = Math.min(1, (now - t0) / SLIDE_MS);
     if (seg) seg.querySelector('i').style.transform = `scaleX(${f})`;
-    if (f >= 1) show(cur + 1);
+    if (f >= 1 && !turning) show(cur + 1);
   }
   raf = requestAnimationFrame(tick);
 }
