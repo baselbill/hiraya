@@ -41,9 +41,7 @@ html, body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--f-sans);
-  /* Clip on #viewport. overflow and the scale transform on this element
-     flatten 3D children in Safari, which would drop the page turn. */
-  overflow: visible;
+  overflow: hidden;
 }
 
 #slides {
@@ -63,72 +61,47 @@ html, body {
   pointer-events: none;
 }
 .slide.on { opacity: 1; pointer-events: auto; z-index: 1; }
-.slide.turn-under { opacity: 1; z-index: 1; pointer-events: none; }
 
-/* Forward: the current sheet swings away over the left spine.
-   Back: the previous sheet swings back down to the right. */
-html[data-turn="flip"] .slide.turn-forward,
-html[data-turn="slide"] .slide.turn-forward,
-html[data-turn="flip"] .slide.turn-back,
-html[data-turn="slide"] .slide.turn-back {
+/* Carousel push. Both sheets stay opaque and move together.
+   Forward: current leaves left, next enters from the right.
+   Back: current leaves right, previous enters from the left. */
+html[data-turn="slide"] .slide.slide-out,
+html[data-turn="slide"] .slide.slide-in {
   opacity: 1;
-  z-index: 2;
   pointer-events: none;
-  will-change: transform, opacity;
+  will-change: transform;
+  animation-duration: 500ms;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation-fill-mode: both;
 }
-html[data-turn="flip"] .slide.turn-forward,
-html[data-turn="flip"] .slide.turn-back {
-  transform-origin: left center;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-html[data-turn="flip"] .slide.turn-forward { animation: page-forward 640ms ease-in-out forwards; }
-html[data-turn="flip"] .slide.turn-back { animation: page-back 640ms ease-in-out forwards; }
-html[data-turn="slide"] .slide.turn-forward { animation: page-slide-forward 640ms ease-in-out forwards; }
-html[data-turn="slide"] .slide.turn-back { animation: page-slide-back 640ms ease-in-out forwards; }
-
-.slide.turn-forward::after,
-.slide.turn-back::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(90deg, rgba(26, 20, 16, 0.4) 0%, rgba(26, 20, 16, 0.14) 24%, rgba(26, 20, 16, 0) 52%, rgba(255, 248, 236, 0.2) 100%);
-}
-html[data-turn="flip"] .slide.turn-forward::after,
-html[data-turn="slide"] .slide.turn-forward::after { animation: page-shade-in 640ms linear forwards; }
-html[data-turn="flip"] .slide.turn-back::after,
-html[data-turn="slide"] .slide.turn-back::after { animation: page-shade-out 640ms linear forwards; }
+html[data-turn="slide"] .slide.slide-out.dir-next { animation-name: slide-out-next; }
+html[data-turn="slide"] .slide.slide-in.dir-next { animation-name: slide-in-next; }
+html[data-turn="slide"] .slide.slide-out.dir-prev { animation-name: slide-out-prev; }
+html[data-turn="slide"] .slide.slide-in.dir-prev { animation-name: slide-in-prev; }
 
 html[data-turn="fade"] .slide { transition: opacity 320ms ease; }
 
-@keyframes page-forward {
-  0% { transform: perspective(6400px) rotateY(0deg) scale(1); opacity: 1; }
-  68% { transform: perspective(6400px) rotateY(-14deg) scale(0.8); opacity: 1; }
-  100% { transform: perspective(6400px) rotateY(-16deg) scale(0.76); opacity: 0; }
+@keyframes slide-out-next {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
 }
-@keyframes page-back {
-  0% { transform: perspective(6400px) rotateY(-16deg) scale(0.76); opacity: 0; }
-  12% { opacity: 1; }
-  100% { transform: perspective(6400px) rotateY(0deg) scale(1); opacity: 1; }
+@keyframes slide-in-next {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
 }
-@keyframes page-slide-forward {
-  from { transform: translateX(0); opacity: 1; }
-  to { transform: translateX(-100%); opacity: 0; }
+@keyframes slide-out-prev {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
 }
-@keyframes page-slide-back {
-  from { transform: translateX(-100%); opacity: 0; }
-  to { transform: translateX(0); opacity: 1; }
+@keyframes slide-in-prev {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
 }
-@keyframes page-shade-in { from { opacity: 0.12; } to { opacity: 1; } }
-@keyframes page-shade-out { from { opacity: 1; } to { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .slide { transition: opacity 320ms ease; }
-  .slide.turn-forward,
-  .slide.turn-back,
-  .slide.turn-forward::after,
-  .slide.turn-back::after { animation: none !important; }
+  .slide.slide-out,
+  .slide.slide-in { animation: none !important; }
 }
 
 .hd {
