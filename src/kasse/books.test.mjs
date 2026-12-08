@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addDays, rangeFor, closedDayDecision, expectedCash, summarize, voids, report, searchReceipts, groupByDate, round2, vatKey, csvDocument,
+  addDays, rangeFor, closedDayDecision, expectedCash, summarize, voids, report, searchReceipts, groupByDate, round2, vatKey, csvDocument, attachRounding,
 } from './books.js'
 
 const sale = (extra) => ({
@@ -72,6 +72,42 @@ test('an unknown VAT rate is not filed as 2.6 percent', () => {
   })])
   assert.equal(totals.vat['0.026'].vat, 0)
   assert.equal(totals.vat['0.081'].vat, 0)
+})
+
+test('cash rounding stays out of net and VAT and adjusts the drawer', () => {
+  const cash = sale({
+    total: 10.02, discountChf: 0, cashPaid: 10, cashRounding: -0.02,
+    lines: [{ name: 'Miso', qty: 1, chargedChf: 10.02, vatRate: 0.081, vatChf: 0.75, netChf: 9.27 }],
+  })
+  const card = sale({
+    id: '3', seq: 6, total: 10.03, discountChf: 0, paymentMethod: 'card',
+    lines: [{ name: 'Tea', qty: 1, chargedChf: 10.03, vatRate: 0.026, vatChf: 0.25, netChf: 9.78 }],
+  })
+  const totals = summarize([cash, card])
+  assert.equal(totals.net, 20.05)
+  assert.equal(totals.byMethod.cash, 10.02)
+  assert.equal(totals.byMethod.card, 10.03)
+  assert.equal(totals.rounding, -0.02)
+  assert.equal(totals.cashSales, 10)
+  assert.equal(totals.expected, 10)
+  assert.equal(totals.vat['0.081'].vat, 0.75)
+  assert.equal(totals.vat['0.026'].vat, 0.25)
+  const refunded = sale({
+    id: '4', status: 'refunded', total: 10.07, discountChf: 0, cashPaid: 10.05, cashRounding: -0.02,
+    corrections: [{ newMethod: 'refunded', oldMethod: 'cash', amount: 10.05 }],
+    lines: [],
+  })
+  const after = summarize([cash, refunded])
+  assert.equal(after.refunds, 10.07)
+  assert.equal(after.cashRefunds, 10.05)
+  assert.equal(after.rounding, -0.02)
+  assert.equal(after.net, round2(after.gross - after.discounts - after.refunds))
+  const summed = report([cash, card], { from: '2026-12-01', to: '2026-12-31' })
+  const dayNet = round2(summed.days.reduce((sum, day) => sum + day.net, 0))
+  assert.equal(dayNet, summed.net)
+  const merged = attachRounding([{ id: '1', total: 10.02 }], [cash])
+  assert.equal(merged[0].cashRounding, -0.02)
+  assert.equal(merged[0].cashPaid, 10)
 })
 
 test('a CSV keeps German letters for Excel', () => {
