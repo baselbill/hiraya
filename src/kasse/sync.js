@@ -1,14 +1,46 @@
-import { ENDPOINT_URL, TOKEN } from './config.js'
+import { ENDPOINT_URL } from './config.js'
 import { zurichDay } from './store.js'
 
 const QUEUE_KEY = 'hiraya-kasse-sync-queue-v1'
+const SESSION_KEY = 'hiraya-kasse-session'
+
+export function getSession() {
+  try { return sessionStorage.getItem(SESSION_KEY) || '' } catch { return '' }
+}
+
+export function setSession(session) {
+  try {
+    if (session) sessionStorage.setItem(SESSION_KEY, session)
+    else sessionStorage.removeItem(SESSION_KEY)
+  } catch { /* private mode */ }
+}
 
 export function endpointReady() {
-  return Boolean(ENDPOINT_URL && TOKEN)
+  return Boolean(ENDPOINT_URL && getSession())
+}
+
+export async function unlock(passcode) {
+  try {
+    const data = await post({ action: 'unlock', passcode })
+    if (data && data.ok && data.session) {
+      setSession(data.session)
+      return { ok: true, session: data.session }
+    }
+    return { ok: false, error: (data && data.error) || 'unauthorized' }
+  } catch {
+    return { ok: false, error: 'offline' }
+  }
 }
 
 export function queueLength() {
   return loadQueue().length
+}
+
+export function enqueueCorrection(correction) {
+  if (!ENDPOINT_URL) return
+  const queue = loadQueue()
+  queue.push(correction)
+  saveQueue(queue)
 }
 
 export function enqueueOrder(order) {
@@ -38,25 +70,23 @@ export async function flushQueue() {
 // A text/plain body is a simple request, so fetch follows that redirect.
 // If the final response is opaque, the upsert already ran and is idempotent.
 async function postOrder(order) {
+  const data = await post({ action: order.kind || 'order', session: getSession(), order })
+  if (data && data.error === 'unauthorized') setSession('')
+  return !!(data && data.ok === true)
+}
+
+async function post(body) {
   const init = {
     method: 'POST',
     redirect: 'follow',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ token: TOKEN, order }),
+    body: JSON.stringify(body),
   }
-  try {
-    const res = await fetch(ENDPOINT_URL, init)
-    if (res.type === 'opaque' || res.status === 0) return true
-    const data = await res.json().catch(() => null)
-    return !!(res.ok && data && data.ok === true)
-  } catch {
-    try {
-      const res = await fetch(ENDPOINT_URL, { ...init, mode: 'no-cors' })
-      return res.type === 'opaque' || res.status === 0 || res.ok
-    } catch {
-      return false
-    }
+  const res = await fetch(ENDPOINT_URL, init)
+  if (res.type === 'opaque' || res.status === 0) {
+    return body.action === 'unlock' ? { ok: false, error: 'offline' } : { ok: true }
   }
+  return await res.json().catch(() => null)
 }
 
 export function toPayload(order) {
@@ -70,6 +100,7 @@ export function toPayload(order) {
       date: when.date,
       line_no: index + 1,
       section: line.section || '',
+      item_id: line.key || '',
       item: line.name || '',
       size: line.sizeDe || line.size || '',
       qty,
@@ -90,6 +121,9 @@ export function toPayload(order) {
     item_count: lines.length,
     total_chf: round2(lines.reduce((sum, line) => sum + line.line_total_chf, 0)),
     status: order.status,
+    payment_method: order.paymentMethod || '',
+    tender_chf: round2(order.tender || order.total || 0),
+    change_chf: round2(order.changeDue || 0),
     paid_at: order.paidAt || '',
     cancelled_at: order.cancelledAt || '',
     lang: order.lang || '',

@@ -1,21 +1,25 @@
 import './kasse.css'
 import rawMenu from 'kasse:menu'
-import { PIN } from './config.js'
 import { buildCatalog, money } from './menu.js'
 import { loadOrders, saveOrders, nextSeq, zurichDay, zurichTime } from './store.js'
-import { enqueueOrder, endpointReady, flushQueue, queueLength } from './sync.js'
+import { enqueueOrder, enqueueCorrection, endpointReady, flushQueue, queueLength, unlock, getSession, setSession } from './sync.js'
 
 const catalog = buildCatalog(rawMenu)
 const PICKUP = ['asap', '+15', '+30', '+45']
 
 const UI = {
   en: {
-    title: 'Till', pinWrong: 'Wrong PIN', preview: 'Preview · no SumUp',
+    title: 'Till', pinWrong: 'Wrong passcode', pinShort: 'Use more than 4 digits', pinLocked: 'Locked for 15 minutes', pinOffline: 'Till is offline', preview: 'Preview · no SumUp',
     till: 'Till', open: 'Open', today: 'Today', lock: 'Lock',
     walkin: 'Walk-in', phone: 'Phone', asap: 'ASAP',
     '+15': '+15 min', '+30': '+30 min', '+45': '+45 min',
     customer: 'Name or phone', note: 'Note', empty: 'Nothing selected yet.',
-    cart: 'List', menu: 'Menu', save: 'Save', openOrders: 'Open orders',
+    cart: 'List', menu: 'Menu', save: 'Charge', openOrders: 'Open orders',
+    card: 'Card', twint: 'TWINT', cash: 'Cash', changeDue: 'Change', noChange: 'No change',
+    confirm: 'Confirm', newSale: 'New sale', wrongPay: 'Wrong payment type', changePay: 'Change payment',
+    reasonWrong: 'Tapped the wrong button', reasonSwitch: 'Customer switched', reasonOther: 'Other',
+    reasonHint: 'Reason', oldMethod: 'Was', newMethod: 'Now', refund: 'Refund',
+    sumupEnter: 'Enter', sumupNow: 'in SumUp now', methods: 'By method',
     noneOpen: 'No open orders.', back: 'Back', sumup: 'Type into SumUp',
     notePrefix: 'Note', pickup: 'Pickup', paid: 'Mark paid', cancel: 'Cancel',
     orders: 'Orders', openStat: 'Open', paidStat: 'Paid', sales: 'Sales',
@@ -24,12 +28,17 @@ const UI = {
     less: 'less', more: 'more', local: 'Local', synced: 'Synced', waiting: 'waiting',
   },
   de: {
-    title: 'Kasse', pinWrong: 'Falsche PIN', preview: 'Vorschau · kein SumUp',
+    title: 'Kasse', pinWrong: 'Falscher Code', pinShort: 'Mehr als 4 Ziffern', pinLocked: '15 Minuten gesperrt', pinOffline: 'Kasse ist offline', preview: 'Vorschau · kein SumUp',
     till: 'Kasse', open: 'Offen', today: 'Heute', lock: 'Sperren',
     walkin: 'Vor Ort', phone: 'Telefon', asap: 'Sofort',
     '+15': '+15 Min', '+30': '+30 Min', '+45': '+45 Min',
     customer: 'Name oder Telefon', note: 'Notiz', empty: 'Noch nichts gewählt.',
-    cart: 'Liste', menu: 'Karte', save: 'Speichern', openOrders: 'Offene Bestellungen',
+    cart: 'Liste', menu: 'Karte', save: 'Kassieren', openOrders: 'Offene Bestellungen',
+    card: 'Karte', twint: 'TWINT', cash: 'Bar', changeDue: 'Rückgeld', noChange: 'Kein Rückgeld',
+    confirm: 'Bestätigen', newSale: 'Neue Bestellung', wrongPay: 'Falsche Zahlungsart', changePay: 'Zahlung ändern',
+    reasonWrong: 'Falsche Taste', reasonSwitch: 'Gast hat gewechselt', reasonOther: 'Anderes',
+    reasonHint: 'Grund', oldMethod: 'Bisher', newMethod: 'Neu', refund: 'Rückerstattung',
+    sumupEnter: 'Jetzt', sumupNow: 'in SumUp eingeben', methods: 'Nach Art',
     noneOpen: 'Keine offenen Bestellungen.', back: 'Zurück', sumup: 'In SumUp eingeben',
     notePrefix: 'Notiz', pickup: 'Abholung', paid: 'Bezahlt', cancel: 'Stornieren',
     orders: 'Bestellungen', openStat: 'Offen', paidStat: 'Bezahlt', sales: 'Umsatz',
@@ -53,7 +62,7 @@ function t(key) {
 
 const state = {
   lang: loadLang(),
-  unlocked: sessionStorage.getItem('hiraya-kasse-pin') === 'ok',
+  unlocked: Boolean(getSession()),
   pin: '',
   pinError: '',
   section: catalog[0]?.name || '',
@@ -67,6 +76,12 @@ const state = {
   orders: loadOrders(),
   openId: null,
   sizeFor: null,
+  payMethod: '',
+  tender: 0,
+  reason: '',
+  reasonNote: '',
+  reasonFor: '',
+  wrongUntil: 0,
 }
 
 const app = document.getElementById('app')
@@ -154,7 +169,8 @@ function render() {
 }
 
 function pinScreen() {
-  const dots = [0, 1, 2, 3].map(i => `<i class="${i < state.pin.length ? 'on' : ''}"></i>`).join('')
+  const slots = Math.max(6, state.pin.length)
+  const dots = Array.from({ length: slots }, (_, i) => `<i class="${i < state.pin.length ? 'on' : ''}"></i>`).join('')
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok']
     .map(k => `<button type="button" data-digit="${k}" class="${k === 'del' || k === 'ok' ? 'ghost' : ''}">${k === 'del' ? '⌫' : k === 'ok' ? 'OK' : k}</button>`)
     .join('')
@@ -162,7 +178,7 @@ function pinScreen() {
     ${langToggle()}
     <div class="mark" aria-hidden="true"><span>平</span><span>屋</span></div>
     <h1>${esc(t('title'))}</h1>
-    <div class="dots" aria-label="PIN">${dots}</div>
+    <div class="dots" aria-label="Passcode">${dots}</div>
     <div class="err">${esc(state.pinError)}</div>
     <div class="keys">${keys}</div>
   </div>`
@@ -184,7 +200,7 @@ function shell() {
       </div>
     </header>
     <div class="stage ${state.view === 'order' ? 'order' : ''} ${state.view === 'order' && wide ? 'wide' : ''}">
-      ${state.view === 'order' ? orderView(wide) : state.view === 'open' ? openView() : state.view === 'detail' ? detailView() : todayView()}
+      ${stageBody(wide)}
     </div>
     ${state.sizeFor ? sizeSheet() : ''}
   </div>`
@@ -252,6 +268,91 @@ function ticketInner(wide) {
     </div>`
 }
 
+function stageBody(wide) {
+  if (state.view === 'order') return orderView(wide)
+  if (state.view === 'open') return openView()
+  if (state.view === 'detail') return detailView()
+  if (state.view === 'charge') return chargeView()
+  if (state.view === 'cash') return cashView()
+  if (state.view === 'payconfirm') return payConfirmView()
+  if (state.view === 'done') return doneView()
+  if (state.view === 'paychange') return payChangeView()
+  if (state.view === 'reason') return reasonView()
+  return todayView()
+}
+
+const NOTES = [10, 20, 50, 100, 200, 1000]
+const METHODS = ['card', 'twint', 'cash']
+
+function methodLabel(method) {
+  if (method === 'card') return t('card')
+  if (method === 'twint') return t('twint')
+  if (method === 'cash') return t('cash')
+  return method || ''
+}
+
+function currentMethod(order) {
+  const rows = (order?.corrections || []).filter(row => METHODS.includes(row.newMethod))
+  if (rows.length) return rows[rows.length - 1].newMethod
+  return order?.paymentMethod || ''
+}
+
+function cashNotes(total) {
+  return NOTES.filter(note => note + 0.001 >= total).slice(0, 3)
+}
+
+function payScreen(inner) {
+  return `<div class="pay-screen">${inner}</div>`
+}
+
+function chargeView() {
+  const total = money(totalOf(state.lines))
+  const buttons = METHODS.map(method => `<button type="button" class="pay-${method}" data-pay="${method}">${esc(t(method))}</button>`).join('')
+  return payScreen(`<div class="hint">${esc(t('save'))}</div><div class="sum">${total}</div><div class="pay-methods">${buttons}</div>`)
+}
+
+function cashView() {
+  const total = totalOf(state.lines)
+  const notes = cashNotes(total).map(note => `<button type="button" data-cash="${note}" aria-pressed="${state.tender === note}">${money(note)}</button>`).join('')
+  const change = state.tender ? Math.round((state.tender - total) * 100) / 100 : null
+  const changeText = change == null ? '' : change <= 0 ? t('noChange') : `${t('changeDue')} ${money(change)}`
+  return payScreen(`<button type="button" class="wide-btn ghost" data-view="charge">${esc(t('back'))}</button><div class="sum">${money(total)}</div><div class="pay-methods">${notes}</div><div class="hint">${esc(changeText)}</div><button type="button" class="save" data-cash-continue ${state.tender ? '' : 'disabled'}>${esc(t('confirm'))}</button>`)
+}
+
+function payConfirmView() {
+  const correcting = state.reasonFor === 'change'
+  const order = state.orders.find(item => item.id === state.openId)
+  const total = correcting ? order?.total || 0 : totalOf(state.lines)
+  const heading = `${methodLabel(state.payMethod).toUpperCase()}, ${money(total)}`
+  const sumup = !correcting && state.payMethod === 'card' ? `<div class="hint">${esc(t('sumupEnter'))} ${money(total)} ${esc(t('sumupNow'))}</div>` : ''
+  const cashChange = !correcting && state.payMethod === 'cash' ? `<div class="hint">${state.tender - total > 0 ? `${esc(t('changeDue'))} ${money(state.tender - total)}` : esc(t('noChange'))}</div>` : ''
+  const compare = correcting ? `<div class="hint">${esc(t('oldMethod'))}: ${esc(methodLabel(currentMethod(order)))}</div><div class="hint">${esc(t('newMethod'))}: ${esc(methodLabel(state.payMethod))}</div><div class="hint">${money(total)}</div>` : ''
+  return payScreen(`<button type="button" class="wide-btn ghost" data-back-pay>${esc(t('back'))}</button><div class="sum">${esc(heading)}</div>${sumup}${cashChange}${compare}<button type="button" class="save" data-pay-confirm>${esc(t('confirm'))}</button>`)
+}
+
+function doneView() {
+  const wrong = Date.now() < state.wrongUntil
+  return payScreen(`<div class="sum">${esc(t('paid'))}</div><button type="button" class="save" data-new-sale>${esc(t('newSale'))}</button>${wrong ? `<button type="button" class="wide-btn ink" data-wrong-pay>${esc(t('wrongPay'))}</button>` : ''}`)
+}
+
+function payChangeView() {
+  const order = state.orders.find(item => item.id === state.openId)
+  if (!order) return `<div class="detail"><p>${esc(t('notFound'))}</p></div>`
+  const buttons = METHODS.filter(method => method !== currentMethod(order)).map(method => `<button type="button" class="pay-${method}" data-new-method="${method}">${esc(t(method))}</button>`).join('')
+  return payScreen(`<button type="button" class="wide-btn ghost" data-view="detail">${esc(t('back'))}</button><div class="hint">${esc(t('changePay'))}</div><div class="sum">${money(order.total)}</div><div class="hint">${esc(methodLabel(currentMethod(order)))}</div><div class="pay-methods">${buttons}</div>`)
+}
+
+function reasonView() {
+  const choices = [
+    ['wrong-button', 'reasonWrong'],
+    ['customer-switched', 'reasonSwitch'],
+    ['other', 'reasonOther'],
+  ].map(([id, key]) => `<button type="button" data-reason="${id}" aria-pressed="${state.reason === id}">${esc(t(key))}</button>`).join('')
+  const note = state.reason === 'other' ? `<textarea data-reason-note placeholder="${esc(t('reasonHint'))}" rows="2">${esc(state.reasonNote)}</textarea>` : ''
+  const ready = state.reason && (state.reason !== 'other' || state.reasonNote.trim())
+  return payScreen(`<button type="button" class="wide-btn ghost" data-back-pay>${esc(t('back'))}</button><div class="hint">${esc(t('reasonHint'))}</div><div class="pay-methods reasons">${choices}</div>${note}<button type="button" class="save" data-reason-continue ${ready ? '' : 'disabled'}>${esc(t('confirm'))}</button>`)
+}
+
 function openView() {
   const open = state.orders.filter(o => o.status === 'open').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const rows = open.map(o => `<button type="button" class="order-row" data-open="${esc(o.id)}">
@@ -275,8 +376,9 @@ function detailView() {
     <div class="hint">${esc(t('pickup'))}: ${esc(t(o.pickup) || o.pickup)}</div>
     <div class="lines">${lines}</div>
     <div class="actions">
-      <button type="button" class="wide-btn" data-paid="${esc(o.id)}" ${o.status === 'paid' ? 'disabled' : ''}>${esc(t('paid'))}</button>
-      <button type="button" class="wide-btn ink" data-cancel="${esc(o.id)}" ${o.status === 'cancelled' ? 'disabled' : ''}>${esc(t('cancel'))}</button>
+      ${o.status === 'open' ? `<button type="button" class="wide-btn" data-paid="${esc(o.id)}">${esc(t('paid'))}</button>` : ''}
+      ${o.status === 'paid' ? `<button type="button" class="wide-btn" data-change-pay="${esc(o.id)}">${esc(t('changePay'))}</button><button type="button" class="wide-btn ink" data-refund="${esc(o.id)}">${esc(t('refund'))}</button>` : ''}
+      ${o.status !== 'cancelled' && o.status !== 'refunded' ? `<button type="button" class="wide-btn ink" data-cancel="${esc(o.id)}">${esc(t('cancel'))}</button>` : ''}
     </div>
   </div>`
 }
@@ -287,14 +389,27 @@ function todayView() {
   const open = all.filter(o => o.status === 'open')
   const paid = all.filter(o => o.status === 'paid')
   const sales = paid.reduce((s, o) => s + o.total, 0)
+  const byMethod = { card: 0, twint: 0, cash: 0 }
+  for (const order of paid) {
+    const method = currentMethod(order)
+    if (byMethod[method] != null) byMethod[method] += order.total
+  }
+  const rows = all.map(o => `<button type="button" class="order-row" data-open="${esc(o.id)}">
+    <span>${esc(t('nr'))} ${o.seq} · ${esc(methodLabel(currentMethod(o)) || o.status)} · ${zurichTime(o.createdAt)}</span>
+    <span>${money(o.total)}</span>
+  </button>`).join('')
   return `<div class="today">
     <h2>${esc(t('today'))} · ${esc(day)}</h2>
     <div class="stats">
-      <div class="stat"><span>${esc(t('orders'))}</span><b>${all.filter(o => o.status !== 'cancelled').length}</b></div>
+      <div class="stat"><span>${esc(t('orders'))}</span><b>${all.filter(o => o.status !== 'cancelled' && o.status !== 'refunded').length}</b></div>
       <div class="stat"><span>${esc(t('openStat'))}</span><b>${open.length}</b></div>
       <div class="stat"><span>${esc(t('paidStat'))}</span><b>${paid.length}</b></div>
       <div class="stat"><span>${esc(t('sales'))}</span><b>${money(sales)}</b></div>
+      <div class="stat"><span>${esc(t('card'))}</span><b>${money(byMethod.card)}</b></div>
+      <div class="stat"><span>${esc(t('twint'))}</span><b>${money(byMethod.twint)}</b></div>
+      <div class="stat"><span>${esc(t('cash'))}</span><b>${money(byMethod.cash)}</b></div>
     </div>
+    ${rows}
     <div class="actions">
       <button type="button" class="wide-btn" data-csv>${esc(t('csv'))}</button>
     </div>
@@ -333,7 +448,7 @@ function bind() {
     render()
   }))
   app.querySelector('[data-lock]')?.addEventListener('click', () => {
-    sessionStorage.removeItem('hiraya-kasse-pin')
+    setSession('')
     state.unlocked = false
     state.pin = ''
     render()
@@ -364,14 +479,79 @@ function bind() {
   app.querySelector('[data-customer]')?.addEventListener('input', (e) => { state.customer = e.target.value })
   app.querySelector('[data-note]')?.addEventListener('input', (e) => { state.note = e.target.value })
   app.querySelector('[data-cart]')?.addEventListener('click', () => { state.cartOpen = !state.cartOpen; render() })
-  app.querySelector('[data-save]')?.addEventListener('click', saveOrder)
+  app.querySelector('[data-save]')?.addEventListener('click', beginCharge)
+  app.querySelectorAll('[data-pay]').forEach(btn => btn.addEventListener('click', () => {
+    state.payMethod = btn.dataset.pay
+    state.reasonFor = ''
+    if (state.payMethod === 'cash') { state.tender = 0; state.view = 'cash' }
+    else { state.tender = totalOf(state.lines); state.view = 'payconfirm' }
+    render()
+  }))
+  app.querySelectorAll('[data-cash]').forEach(btn => btn.addEventListener('click', () => {
+    state.tender = Number(btn.dataset.cash)
+    render()
+  }))
+  app.querySelector('[data-cash-continue]')?.addEventListener('click', () => { state.view = 'payconfirm'; render() })
+  app.querySelector('[data-pay-confirm]')?.addEventListener('click', () => {
+    if (state.reasonFor === 'change') applyCorrection()
+    else if (state.reasonFor === 'cancel') applyStatus('cancelled')
+    else if (state.reasonFor === 'refund') applyStatus('refunded')
+    else finishCharge()
+  })
+  app.querySelector('[data-new-sale]')?.addEventListener('click', () => { state.view = 'order'; render() })
+  app.querySelector('[data-wrong-pay]')?.addEventListener('click', () => { state.reasonFor = 'change'; state.view = 'paychange'; render() })
+  app.querySelectorAll('[data-change-pay]').forEach(btn => btn.addEventListener('click', () => {
+    state.openId = btn.dataset.changePay
+    state.reasonFor = 'change'
+    state.payMethod = ''
+    state.view = 'paychange'
+    render()
+  }))
+  app.querySelectorAll('[data-new-method]').forEach(btn => btn.addEventListener('click', () => {
+    state.payMethod = btn.dataset.newMethod
+    state.reason = ''
+    state.reasonNote = ''
+    state.reasonFor = 'change'
+    state.view = 'reason'
+    render()
+  }))
+  app.querySelectorAll('[data-reason]').forEach(btn => btn.addEventListener('click', () => { state.reason = btn.dataset.reason; render() }))
+  app.querySelector('[data-reason-note]')?.addEventListener('input', (e) => {
+    state.reasonNote = e.target.value
+    const next = app.querySelector('[data-reason-continue]')
+    if (next) next.disabled = !state.reasonNote.trim()
+  })
+  app.querySelector('[data-reason-continue]')?.addEventListener('click', () => {
+    if (state.reasonFor === 'change') { state.view = 'payconfirm'; render() }
+    else if (state.reasonFor === 'cancel') applyStatus('cancelled')
+    else if (state.reasonFor === 'refund') applyStatus('refunded')
+  })
+  app.querySelector('[data-back-pay]')?.addEventListener('click', () => {
+    state.view = state.reasonFor === 'change' && state.view === 'payconfirm' ? 'reason' : state.view === 'reason' ? 'paychange' : state.payMethod === 'cash' ? 'cash' : 'charge'
+    render()
+  })
   app.querySelectorAll('[data-open]').forEach(btn => btn.addEventListener('click', () => {
     state.openId = btn.dataset.open
     state.view = 'detail'
     render()
   }))
   app.querySelectorAll('[data-paid]').forEach(btn => btn.addEventListener('click', () => setStatus(btn.dataset.paid, 'paid')))
-  app.querySelectorAll('[data-cancel]').forEach(btn => btn.addEventListener('click', () => setStatus(btn.dataset.cancel, 'cancelled')))
+  app.querySelectorAll('[data-cancel]').forEach(btn => btn.addEventListener('click', () => {
+    state.openId = btn.dataset.cancel
+    state.reasonFor = 'cancel'
+    state.reason = ''
+    state.reasonNote = ''
+    state.view = 'reason'
+    render()
+  }))
+  app.querySelectorAll('[data-refund]').forEach(btn => btn.addEventListener('click', () => {
+    state.openId = btn.dataset.refund
+    state.reasonFor = 'refund'
+    state.reason = ''
+    state.reasonNote = ''
+    state.view = 'reason'
+    render()
+  }))
   app.querySelector('[data-csv]')?.addEventListener('click', downloadCsv)
   app.querySelectorAll('[data-close-sheet]').forEach(el => el.addEventListener('click', (e) => {
     if (e.target.closest('[data-sheet]') && !e.target.closest('button')) return
@@ -398,25 +578,33 @@ function armLongPress(event, item) {
 function onDigit(key) {
   if (key === 'del') state.pin = state.pin.slice(0, -1)
   else if (key === 'ok') checkPin()
-  else if (state.pin.length < 4) {
-    state.pin += key
-    if (state.pin.length === 4) checkPin()
-  }
+  else if (state.pin.length < 12) state.pin += key
   state.pinError = state.unlocked ? '' : state.pinError
   if (!state.unlocked) render()
 }
 
-function checkPin() {
-  if (state.pin === PIN) {
-    state.unlocked = true
-    state.pinError = ''
+async function checkPin() {
+  if (state.pin.length <= 4) {
+    state.pinError = t('pinShort')
     state.pin = ''
-    sessionStorage.setItem('hiraya-kasse-pin', 'ok')
     render()
     return
   }
-  state.pinError = t('pinWrong')
+  const code = state.pin
   state.pin = ''
+  state.pinError = ''
+  render()
+  const result = await unlock(code)
+  if (result.ok) {
+    state.unlocked = true
+    state.pinError = ''
+    render()
+    flushQueue().then(paintSync).catch(paintSync)
+    return
+  }
+  state.unlocked = false
+  state.pinError = result.error === 'locked' ? t('pinLocked') : result.error === 'short' ? t('pinShort') : result.error === 'offline' ? t('pinOffline') : t('pinWrong')
+  render()
 }
 
 function changeQty(id, dir) {
@@ -427,22 +615,38 @@ function changeQty(id, dir) {
   render()
 }
 
-async function saveOrder() {
+function beginCharge() {
   if (!state.lines.length) return
+  state.payMethod = ''
+  state.tender = 0
+  state.reason = ''
+  state.reasonNote = ''
+  state.reasonFor = ''
+  state.view = 'charge'
+  render()
+}
+
+function finishCharge() {
+  const total = totalOf(state.lines)
+  const tender = state.payMethod === 'cash' ? state.tender : total
   const day = zurichDay()
   const order = {
     id: crypto.randomUUID(),
     day,
     seq: nextSeq(state.orders, day),
     createdAt: new Date().toISOString(),
-    paidAt: null,
+    paidAt: new Date().toISOString(),
     type: state.type,
-    status: 'open',
+    status: 'paid',
+    paymentMethod: state.payMethod,
+    tender,
+    changeDue: Math.round((tender - total) * 100) / 100,
+    corrections: [],
     customer: state.customer.trim(),
     pickup: state.pickup,
     note: state.note.trim(),
     lines: state.lines.map(l => ({ ...l })),
-    total: totalOf(state.lines),
+    total,
     lang: state.lang,
     device: deviceLabel(),
     cancelledAt: null,
@@ -455,9 +659,77 @@ async function saveOrder() {
   state.note = ''
   state.pickup = 'asap'
   state.openId = order.id
-  state.view = 'detail'
+  state.wrongUntil = Date.now() + 30000
+  state.view = 'done'
   render()
+  setTimeout(() => { if (state.view === 'done') render() }, 30000)
   rememberSync(order)
+}
+
+function applyCorrection() {
+  const order = state.orders.find(item => item.id === state.openId)
+  if (!order || !state.payMethod) return
+  const row = {
+    at: new Date().toISOString(),
+    oldMethod: currentMethod(order),
+    newMethod: state.payMethod,
+    amount: order.total,
+    reason: state.reason,
+    note: state.reason === 'other' ? state.reasonNote.trim() : '',
+    device: deviceLabel(),
+  }
+  order.corrections = order.corrections || []
+  order.corrections.push(row)
+  saveOrders(state.orders)
+  enqueueCorrection({
+    kind: 'correction',
+    order_id: order.id,
+    created_at: row.at,
+    date: order.day,
+    old_method: row.oldMethod,
+    new_method: row.newMethod,
+    amount_chf: row.amount,
+    reason: row.reason,
+    note: row.note,
+    device: row.device,
+  })
+  flushQueue().then(paintSync).catch(paintSync)
+  state.view = 'today'
+  render()
+}
+
+function applyStatus(status) {
+  const order = state.orders.find(item => item.id === state.openId)
+  if (!order || !state.reason || (state.reason === 'other' && !state.reasonNote.trim())) return
+  order.status = status
+  if (status === 'cancelled') order.cancelledAt = new Date().toISOString()
+  const row = {
+    at: new Date().toISOString(),
+    oldMethod: currentMethod(order),
+    newMethod: status,
+    amount: order.total,
+    reason: state.reason,
+    note: state.reason === 'other' ? state.reasonNote.trim() : '',
+    device: deviceLabel(),
+  }
+  order.corrections = order.corrections || []
+  order.corrections.push(row)
+  saveOrders(state.orders)
+  enqueueCorrection({
+    kind: 'correction',
+    order_id: order.id,
+    created_at: row.at,
+    date: order.day,
+    old_method: row.oldMethod,
+    new_method: row.newMethod,
+    amount_chf: row.amount,
+    reason: row.reason,
+    note: row.note,
+    device: row.device,
+  })
+  rememberSync(order)
+  state.view = 'today'
+  render()
 }
 
 function setStatus(id, status) {
