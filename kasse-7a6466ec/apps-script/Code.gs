@@ -129,7 +129,7 @@ function validateOrder_(order) {
   if (String(order.created_at || '').length > 40) return 'bad created_at';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(order.date || ''))) return 'bad date';
   if (String(order.time || '').length > 16) return 'bad time';
-  if (order.type !== 'walk-in' && order.type !== 'phone') return 'bad type';
+  if (order.type && order.type !== 'walk-in' && order.type !== 'phone') return 'bad type';
   var rated = order.service === 'dine-in' || order.service === 'takeout' || order.service === 'delivery';
   if (order.service && !rated) return 'bad service';
   var expectedRate = order.service === 'dine-in' ? 0.081 : rated ? 0.026 : 0;

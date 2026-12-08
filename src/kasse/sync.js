@@ -1,5 +1,6 @@
 import { ENDPOINT_URL } from './config.js'
 import { zurichDay } from './store.js'
+import { sourceField } from './source.js'
 
 const QUEUE_KEY = 'hiraya-kasse-sync-queue-v1'
 const SESSION_KEY = 'hiraya-kasse-session'
@@ -121,7 +122,7 @@ export function toPayload(order) {
     created_at: order.createdAt,
     date: when.date,
     time: when.time,
-    type: order.type === 'phone' ? 'phone' : 'walk-in',
+    type: sourceField(order.type),
     service: order.service || '',
     discount_chf: round2(order.discountChf || 0),
     vat_chf: round2(order.vatChf || 0),

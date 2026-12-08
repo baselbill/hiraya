@@ -25,7 +25,7 @@ The passcode and the sync key stay in Script Properties. `Code.gs` checks types,
 
 ### Tab `Orders`
 
-`order_id`, `order_no`, `created_at` (ISO), `date`, `time`, `type` (`walk-in` or `phone`), `customer`, `pickup_time`, `note`, `item_count`, `total_chf`, `status` (`open`, `paid`, `cancelled`, or `refunded`), `paid_at`, `cancelled_at`, `lang`, `device`, `payment_method`, `service` (`dine-in`, `takeout`, or `delivery`), `discount_chf`, `vat_chf`, `net_chf`.
+`order_id`, `order_no`, `created_at` (ISO), `date`, `time`, `type` (blank on new orders; older rows may say `walk-in` or `phone`), `customer`, `pickup_time`, `note`, `item_count`, `total_chf`, `status` (`open`, `paid`, `cancelled`, or `refunded`), `paid_at`, `cancelled_at`, `lang`, `device`, `payment_method`, `service` (`dine-in`, `takeout`, or `delivery`), `discount_chf`, `vat_chf`, `net_chf`. A blank `type` is accepted. `walk-in` and `phone` are still accepted so older tablets keep syncing. Deploy this script before the till that leaves `type` blank.
 
 ### Tab `Payments`
 
