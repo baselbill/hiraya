@@ -37,11 +37,44 @@ export function queueLength() {
   return loadQueue().length
 }
 
+let bossPinValue = ''
+
+export function setBossPin(pin) {
+  bossPinValue = String(pin || '')
+}
+
+export function clearBossPin() {
+  bossPinValue = ''
+}
+
 export function enqueueCorrection(correction) {
   if (!ENDPOINT_URL) return
   const queue = loadQueue()
   queue.push(correction)
   saveQueue(queue)
+}
+
+export function enqueueShift(shift) {
+  if (!ENDPOINT_URL) return
+  const queue = loadQueue().filter(row => row.kind !== 'shift' || row.shift?.date !== shift.date)
+  queue.push({ kind: 'shift', shift })
+  saveQueue(queue)
+}
+
+export function enqueueMove(move) {
+  if (!ENDPOINT_URL) return
+  const queue = loadQueue()
+  queue.push({ kind: 'cash-move', move })
+  saveQueue(queue)
+}
+
+export async function querySheet(from, to) {
+  if (!getSession()) return { ok: false, error: 'unauthorized' }
+  try {
+    return await post({ action: 'query', session: getSession(), query: { from, to } })
+  } catch {
+    return { ok: false, error: 'offline' }
+  }
 }
 
 export function enqueueOrder(order) {
@@ -58,7 +91,12 @@ export async function flushQueue() {
   const remain = []
   for (let i = 0; i < queue.length; i++) {
     const posted = await postOrder(queue[i])
-    if (!posted) {
+    if (posted && (posted.error === 'day-locked' || posted.error === 'boss-pin')) {
+      remain.push(...queue.slice(i))
+      saveQueue(remain)
+      return { skipped: false, waiting: remain.length, error: posted.error, message: posted.message || '' }
+    }
+    if (!posted || posted.ok !== true) {
       remain.push(...queue.slice(i))
       break
     }
@@ -70,10 +108,25 @@ export async function flushQueue() {
 // Apps Script answers the POST with a 302 to script.googleusercontent.com.
 // A text/plain body is a simple request, so fetch follows that redirect.
 // If the final response is opaque, the upsert already ran and is idempotent.
-async function postOrder(order) {
-  const data = await post({ action: order.kind || 'order', session: getSession(), order })
+async function postOrder(row) {
+  const body = { session: getSession() }
+  if (bossPinValue) body.boss_pin = bossPinValue
+  if (row.kind === 'shift') {
+    body.action = 'shift'
+    body.shift = row.shift
+  } else if (row.kind === 'cash-move') {
+    body.action = 'cash-move'
+    body.move = row.move
+  } else if (row.kind === 'correction') {
+    body.action = 'correction'
+    body.order = row
+  } else {
+    body.action = 'order'
+    body.order = row
+  }
+  const data = await post(body)
   if (data && data.error === 'unauthorized') setSession('')
-  return !!(data && data.ok === true)
+  return data
 }
 
 async function post(body) {
@@ -85,7 +138,8 @@ async function post(body) {
   }
   const res = await fetch(ENDPOINT_URL, init)
   if (res.type === 'opaque' || res.status === 0) {
-    return body.action === 'unlock' ? { ok: false, error: 'offline' } : { ok: true }
+    if (body.action === 'unlock' || body.action === 'query') return { ok: false, error: 'offline' }
+    return { ok: true }
   }
   return await res.json().catch(() => null)
 }

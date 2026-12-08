@@ -19,9 +19,10 @@ The passcode and the sync key stay in Script Properties. `Code.gs` checks types,
 1. Open the Hiraya orders spreadsheet. Extensions → Apps Script. Or create a standalone script at script.google.com. The file already contains the spreadsheet id.
 2. Replace the script with `kasse-7a6466ec/apps-script/Code.gs`.
 3. Project settings → Script properties → add `PASSCODE` (longer than 4 digits) and `SYNC_KEY` (a long random string). Choose both yourself. Do not put them in this repo.
-4. Run `setup` once from the editor and approve the spreadsheet permission. That writes the header rows, the Payments and Corrections tabs, and the Summary formulas.
-5. Deploy → New deployment → Web app. Execute as: **Me**. Who has access: **Anyone**. Copy the web app URL (it ends in `/exec`).
-6. Put that URL in `ENDPOINT_URL` in `src/kasse/config.js` if it changed. Do not copy the passcode or the sync key into the site. Redeploy the web app (new version) after any later edit to `Code.gs`, and deploy that version before shipping the site that calls it. Run `setup` again after this Phase B script: it adds `service`, `discount_chf`, `vat_chf` and `net_chf` on Orders, VAT and discount columns on Order lines, and a Discounts tab. It only rewrites header row 1. Existing data rows stay. The till that sends discounts and VAT needs this deployed script. The previous till still syncs if this script is deployed first.
+4. Run `setup` once from the editor and approve the spreadsheet permission. That writes the header rows, the Payments, Corrections, Discounts, Shifts and Cash moves tabs, the Summary formulas, and a Sales tab. Run it again after pasting a newer `Code.gs` so the new tabs exist. Existing data rows stay.
+5. Project settings → Script properties → add `BOSS_PIN` when a closed day should be editable by a manager. It is not stored in this repo. If it is missing, a closed day stays locked and the till says so.
+6. Deploy → New deployment → Web app. Execute as: **Me**. Who has access: **Anyone**. Copy the web app URL (it ends in `/exec`). For a later edit, Deploy → Manage deployments → edit the existing web app → New version. Do that before merging the till that calls the new actions.
+7. Put that URL in `ENDPOINT_URL` in `src/kasse/config.js` if it changed. Do not copy the passcode, the sync key, or the boss PIN into the site. Run `setup` again after this script: it adds service, VAT and discount columns, a Discounts tab, Shifts, Cash moves, and a Sales tab. It only rewrites header row 1 and the formula tabs. Existing order rows stay. A blank `type` is accepted, and so are older `walk-in` and `phone` orders. Receipts and reports are a `query` action and require the unlock session. Names and phones are not returned without it.
 
 ### Tab `Orders`
 
@@ -42,6 +43,18 @@ Append-only. `correction_id`, `order_id`, `created_at`, `date`, `old_method`, `n
 ### Tab `Discounts`
 
 `order_id`, `name`, `percent`, `amount_chf`, `scope` (`order` or `line`), `line_id`. One row per preset on the order. A later sync of the same order does not add a second copy.
+
+### Tab `Shifts`
+
+One row per day. `date`, `shift_id`, `started_at`, `closed_at`, starting cash, cash in and out, cash sales and refunds, expected cash, counted cash, difference, gross, refunds, discounts, net, card, TWINT, cash, and the 8.1% and 2.6% net and VAT amounts. A row with `closed_at` locks payment changes, refunds and cancellations for that date.
+
+### Tab `Cash moves`
+
+Append-only. `move_id`, `date`, `at`, `direction` (`in` or `out`), `amount_chf`, `reason`.
+
+### Tab `Sales`
+
+`setup` writes a formula over closed shifts.
 
 ### Tab `Summary`
 

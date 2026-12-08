@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/prerender.mjs",
     "preview": "vite preview",
-    "check": "node scripts/check.mjs && node --test src/kasse/viewport.test.mjs src/kasse/source.test.mjs",
+    "check": "node scripts/check.mjs && node --test src/kasse/viewport.test.mjs src/kasse/source.test.mjs src/kasse/books.test.mjs",
     "images": "node scripts/optimize-images.mjs"
   },
   "dependencies": {

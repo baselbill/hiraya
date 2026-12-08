@@ -1,0 +1,62 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  addDays, rangeFor, closedDayDecision, expectedCash, summarize, voids, report, searchReceipts, groupByDate,
+} from './books.js'
+
+const sale = (extra) => ({
+  id: '1', day: '2026-12-08', seq: 4, status: 'paid', total: 20, discountChf: 2,
+  service: 'dine-in', paymentMethod: 'cash', createdAt: '2026-12-08T11:00:00.000Z',
+  lines: [{ name: 'Miso', qty: 2, chargedChf: 20, vatRate: 0.081, vatChf: 1.5, netChf: 18.5 }],
+  corrections: [], customer: 'Ada 079', ...extra,
+})
+
+test('drawer cash follows starting cash, sales, refunds and moves', () => {
+  assert.equal(expectedCash({ starting: 100, cashSales: 20, cashRefunds: 5, cashIn: 10, cashOut: 3 }), 122)
+})
+
+test('a closed day stays locked until a boss PIN is configured and matches', () => {
+  assert.equal(closedDayDecision({ closed: false, bossConfigured: false, pinMatches: false }), 'ok')
+  assert.equal(closedDayDecision({ closed: true, bossConfigured: false, pinMatches: true }), 'day-locked')
+  assert.equal(closedDayDecision({ closed: true, bossConfigured: true, pinMatches: false }), 'boss-pin')
+  assert.equal(closedDayDecision({ closed: true, bossConfigured: true, pinMatches: true }), 'ok')
+})
+
+test('summary separates gross, refunds, discounts, methods and VAT', () => {
+  const refund = sale({
+    id: '2', seq: 5, status: 'refunded', total: 10, paymentMethod: 'card', service: 'takeout', discountChf: 0,
+    lines: [], corrections: [{ newMethod: 'refunded', oldMethod: 'cash', amount: 10, reason: 'other', note: 'wait', at: '2026-12-08T12:00:00.000Z' }],
+  })
+  const totals = summarize([sale(), refund], [{ direction: 'in', amount: 10 }, { direction: 'out', amount: 4 }], 100)
+  assert.equal(totals.gross, 30)
+  assert.equal(totals.refunds, 10)
+  assert.equal(totals.net, 20)
+  assert.equal(totals.discounts, 2)
+  assert.equal(totals.byMethod.cash, 20)
+  assert.equal(totals.cashRefunds, 10)
+  assert.equal(totals.expected, 116)
+  assert.equal(totals.vat['0.081'].vat, 1.5)
+  assert.equal(voids([refund])[0].kind, 'refund')
+})
+
+test('report ranges use Monday weeks and calendar months', () => {
+  assert.deepEqual(rangeFor('today', '2026-12-08'), { from: '2026-12-08', to: '2026-12-08' })
+  assert.deepEqual(rangeFor('yesterday', '2026-12-08'), { from: '2026-12-07', to: '2026-12-07' })
+  assert.deepEqual(rangeFor('this-week', '2026-12-08'), { from: '2026-12-07', to: '2026-12-13' })
+  assert.deepEqual(rangeFor('last-week', '2026-12-08'), { from: '2026-11-30', to: '2026-12-06' })
+  assert.deepEqual(rangeFor('this-month', '2026-12-08'), { from: '2026-12-01', to: '2026-12-31' })
+  assert.deepEqual(rangeFor('last-month', '2026-12-08'), { from: '2026-11-01', to: '2026-11-30' })
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01')
+})
+
+test('receipt search matches number, amount and name, then groups by date', () => {
+  const orders = [sale(), sale({ id: '9', day: '2026-12-07', seq: 9, customer: 'Bea', total: 8, paymentMethod: 'card' })]
+  assert.equal(searchReceipts(orders, { q: '079' }).length, 1)
+  assert.equal(searchReceipts(orders, { q: '20.00' })[0].seq, 4)
+  assert.equal(searchReceipts(orders, { method: 'card' })[0].id, '9')
+  assert.deepEqual(groupByDate(orders).map(group => group[0]), ['2026-12-08', '2026-12-07'])
+  const summed = report(orders, { from: '2026-12-01', to: '2026-12-31' })
+  assert.equal(summed.items[0].name, 'Miso')
+  assert.equal(summed.items[0].qty, 4)
+  assert.equal(summed.days.length, 2)
+})

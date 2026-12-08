@@ -1,10 +1,11 @@
 import './kasse.css'
 import rawMenu from 'kasse:menu'
 import { buildCatalog, money } from './menu.js'
-import { loadOrders, saveOrders, nextSeq, zurichDay, zurichTime } from './store.js'
-import { enqueueOrder, enqueueCorrection, endpointReady, flushQueue, queueLength, unlock, getSession, setSession } from './sync.js'
+import { loadOrders, saveOrders, nextSeq, zurichDay, zurichTime, loadShifts, saveShifts } from './store.js'
+import { enqueueOrder, enqueueCorrection, enqueueShift, enqueueMove, querySheet, endpointReady, flushQueue, queueLength, unlock, getSession, setSession, setBossPin, clearBossPin } from './sync.js'
 import { viewportChange } from './viewport.js'
 import { sourceField } from './source.js'
+import { summarize, voids, rangeFor, addDays, report, searchReceipts, groupByDate, sheetToOrders, currentPay } from './books.js'
 
 const catalog = buildCatalog(rawMenu)
 const PICKUP = ['asap', '+15', '+30', '+45']
@@ -18,6 +19,20 @@ const UI = {
     dinein: 'Dine in', takeout: 'Takeout', delivery: 'Delivery',
     vat: 'VAT', discounts: 'Discounts', search: 'Search dishes', fav: 'Favourite',
     details: 'Details', orderDetails: 'Order details', lineTitle: 'Item', lineNote: 'Note for this item',
+    shift: 'Shift', receipts: 'Receipts', reports: 'Reports',
+    openDay: 'Open the day', startingCash: 'Starting cash', cashIn: 'Cash in', cashOut: 'Cash out',
+    reasonShort: 'Reason', counted: 'Counted drawer', expected: 'Expected cash', difference: 'Difference',
+    closeDay: 'Close the day', dayClosed: 'This day is closed.',
+    dayLocked: 'This day is closed. No boss PIN is set, so it stays locked.',
+    bossNeed: 'This day is closed. Enter the boss PIN.', bossWrong: 'That boss PIN was not accepted.',
+    gross: 'Gross', refunds: 'Refunds', net: 'Net', voids: 'Refunds and voids',
+    noMoves: 'No cash moves.', noVoids: 'No refunds, cancellations or payment changes.',
+    sheetOffline: 'The sheet could not be read.', loading: 'Loading…',
+    todayR: 'Today', yesterday: 'Yesterday', thisWeek: 'This week', lastWeek: 'Last week',
+    thisMonth: 'This month', lastMonth: 'Last month', custom: 'Custom',
+    byPay: 'By payment', byType: 'By type', byItem: 'By item', byHour: 'By hour', byDay: 'By day',
+    qty: 'Qty', revenue: 'Revenue', exportReport: 'Export report', exportReceipts: 'Export receipts',
+    all: 'All', item: 'Item', hour: 'Hour',
     '+15': '+15 min', '+30': '+30 min', '+45': '+45 min',
     customer: 'Name or phone', note: 'Note', empty: 'Nothing selected yet.',
     cart: 'List', menu: 'Menu', save: 'Charge', openOrders: 'Open orders',
@@ -40,6 +55,20 @@ const UI = {
     dinein: 'Hier essen', takeout: 'Mitnehmen', delivery: 'Lieferung',
     vat: 'MwSt', discounts: 'Rabatte', search: 'Gerichte suchen', fav: 'Favorit',
     details: 'Angaben', orderDetails: 'Angaben zur Bestellung', lineTitle: 'Position', lineNote: 'Notiz zur Position',
+    shift: 'Schicht', receipts: 'Belege', reports: 'Bericht',
+    openDay: 'Tag öffnen', startingCash: 'Wechselgeld', cashIn: 'Einlage', cashOut: 'Entnahme',
+    reasonShort: 'Grund', counted: 'Gezählte Kasse', expected: 'Soll-Kasse', difference: 'Differenz',
+    closeDay: 'Tag abschliessen', dayClosed: 'Dieser Tag ist abgeschlossen.',
+    dayLocked: 'Dieser Tag ist abgeschlossen. Es ist kein Chef-PIN gesetzt, deshalb bleibt er zu.',
+    bossNeed: 'Dieser Tag ist abgeschlossen. Chef-PIN eingeben.', bossWrong: 'Der Chef-PIN stimmt nicht.',
+    gross: 'Brutto', refunds: 'Rückerstattungen', net: 'Netto', voids: 'Rückerstattungen und Stornos',
+    noMoves: 'Keine Kassenbewegungen.', noVoids: 'Keine Rückerstattungen, Stornos oder Zahlungsänderungen.',
+    sheetOffline: 'Die Tabelle konnte nicht gelesen werden.', loading: 'Laden…',
+    todayR: 'Heute', yesterday: 'Gestern', thisWeek: 'Diese Woche', lastWeek: 'Letzte Woche',
+    thisMonth: 'Dieser Monat', lastMonth: 'Letzter Monat', custom: 'Eigen',
+    byPay: 'Nach Zahlung', byType: 'Nach Art', byItem: 'Nach Gericht', byHour: 'Nach Stunde', byDay: 'Nach Tag',
+    qty: 'Zahl', revenue: 'Umsatz', exportReport: 'Bericht exportieren', exportReceipts: 'Belege exportieren',
+    all: 'Alle', item: 'Gericht', hour: 'Stunde',
     '+15': '+15 Min', '+30': '+30 Min', '+45': '+45 Min',
     customer: 'Name oder Telefon', note: 'Notiz', empty: 'Noch nichts gewählt.',
     cart: 'Liste', menu: 'Karte', save: 'Kassieren', openOrders: 'Offene Bestellungen',
@@ -82,6 +111,21 @@ const state = {
   orderDiscount: null,
   detailsOpen: false,
   lineEdit: null,
+  shifts: loadShifts(),
+  shiftCash: '100',
+  moveAmount: '',
+  moveReason: '',
+  counted: '',
+  receiptQuery: '',
+  receiptMethod: '',
+  receiptService: '',
+  reportPreset: 'today',
+  reportFrom: '',
+  reportTo: '',
+  sheetData: null,
+  sheetError: '',
+  bossPrompt: null,
+  pendingBoss: null,
   customer: '',
   pickup: 'asap',
   note: '',
@@ -306,6 +350,9 @@ function shell() {
         <button type="button" class="nav" data-view="order" aria-pressed="${state.view === 'order'}">${esc(t('till'))}</button>
         <button type="button" class="nav" data-view="open" aria-pressed="${state.view === 'open'}">${esc(t('open'))}</button>
         <button type="button" class="nav" data-view="today" aria-pressed="${state.view === 'today'}">${esc(t('today'))}</button>
+        <button type="button" class="nav" data-view="shift" aria-pressed="${state.view === 'shift'}">${esc(t('shift'))}</button>
+        <button type="button" class="nav" data-view="receipts" aria-pressed="${state.view === 'receipts'}">${esc(t('receipts'))}</button>
+        <button type="button" class="nav" data-view="reports" aria-pressed="${state.view === 'reports'}">${esc(t('reports'))}</button>
         <button type="button" class="nav" data-lock>${esc(t('lock'))}</button>
       </div>
     </header>
@@ -315,6 +362,7 @@ function shell() {
       ${state.view === 'order' && state.lineEdit ? lineSheet() : ''}
     </div>
     ${state.sizeFor ? sizeSheet() : ''}
+    ${state.bossPrompt ? bossSheet() : ''}
   </div>`
 }
 
@@ -408,7 +456,7 @@ function detailsSheet() {
   const presets = PRESETS.map(preset => `<button type="button" data-order-off="${preset.percent}" aria-pressed="${state.orderDiscount?.percent === preset.percent}">${esc(preset.name)}</button>`).join('')
   const when = PICKUP.map(id => `<button type="button" data-pickup="${id}" aria-pressed="${state.pickup === id}">${esc(t(id))}</button>`).join('')
   const awayFields = away ? `<div class="when">${when}</div><input data-customer placeholder="${esc(t('customer'))}" value="${esc(state.customer)}" />` : ''
-  return `<div class="sheet" data-sheet="details">
+  return `<div class="drawer" data-sheet="details">
     <div class="sheet-card">
       <div class="sheet-head"><h2>${esc(t('orderDetails'))}</h2><button type="button" data-close-details>${esc(t('close'))}</button></div>
       <div class="modes presets">${presets}</div>
@@ -422,7 +470,7 @@ function lineSheet() {
   const line = state.lines.find(item => item.id === state.lineEdit)
   if (!line) return ''
   const presets = PRESETS.map(preset => `<button type="button" data-line-off="${esc(line.id)}" data-percent="${preset.percent}" aria-pressed="${line.discount?.percent === preset.percent}">${esc(preset.name)}</button>`).join('')
-  return `<div class="sheet" data-sheet="line">
+  return `<div class="drawer" data-sheet="line">
     <div class="sheet-card">
       <div class="sheet-head"><h2>${esc(line.name)}</h2><button type="button" data-close-line>${esc(t('close'))}</button></div>
       <div class="modes presets">${presets}</div>
@@ -441,6 +489,9 @@ function stageBody(wide) {
   if (state.view === 'done') return doneView()
   if (state.view === 'paychange') return payChangeView()
   if (state.view === 'reason') return reasonView()
+  if (state.view === 'shift') return shiftView()
+  if (state.view === 'receipts') return receiptsView()
+  if (state.view === 'reports') return reportsView()
   return todayView()
 }
 
@@ -593,6 +644,189 @@ function todayView() {
   </div>`
 }
 
+function todayShift() {
+  return state.shifts.find(shift => shift.date === zurichDay()) || null
+}
+
+function dayIsClosed(day) {
+  return state.shifts.some(shift => shift.date === day && shift.closedAt)
+}
+
+function ordersOn(day) {
+  const local = state.orders.filter(order => order.day === day)
+  const remote = sheetToOrders(state.sheetData || {}).filter(order => order.day === day && !local.some(item => item.id === order.id))
+  return local.concat(remote)
+}
+
+function shiftTotals(shift) {
+  const day = shift?.date || zurichDay()
+  return summarize(ordersOn(day), shift?.moves || [], shift?.startingCash || 0)
+}
+
+function shiftPayload(shift, totals) {
+  return {
+    shift_id: shift.id,
+    date: shift.date,
+    started_at: shift.startedAt || '',
+    closed_at: shift.closedAt || '',
+    starting_cash: shift.startingCash || 0,
+    cash_in: totals.cashIn,
+    cash_out: totals.cashOut,
+    cash_sales: totals.cashSales,
+    cash_refunds: totals.cashRefunds,
+    expected_cash: totals.expected,
+    counted_cash: shift.countedCash || 0,
+    difference: shift.difference || 0,
+    gross: totals.gross,
+    refunds_chf: totals.refunds,
+    discounts_chf: totals.discounts,
+    net: totals.net,
+    card_chf: totals.byMethod.card,
+    twint_chf: totals.byMethod.twint,
+    cash_chf: totals.byMethod.cash,
+    vat_81_net: totals.vat['0.081'].net,
+    vat_81: totals.vat['0.081'].vat,
+    vat_26_net: totals.vat['0.026'].net,
+    vat_26: totals.vat['0.026'].vat,
+  }
+}
+
+function bookStat(label, value) {
+  return `<div class="stat"><span>${esc(label)}</span><b>${esc(value)}</b></div>`
+}
+
+function shiftView() {
+  const shift = todayShift()
+  if (!shift) {
+    return `<div class="books"><h2>${esc(t('shift'))}</h2>
+      <label>${esc(t('startingCash'))}</label>
+      <input data-shift-cash inputmode="decimal" value="${esc(state.shiftCash)}" />
+      <button type="button" class="save" data-open-day>${esc(t('openDay'))}</button></div>`
+  }
+  const totals = shiftTotals(shift)
+  const counted = Number(state.counted)
+  const difference = Number.isFinite(counted) && state.counted !== '' ? round2(counted - totals.expected) : null
+  const moves = (shift.moves || []).map(move => `<div class="pay-line"><div>${esc(move.direction === 'in' ? t('cashIn') : t('cashOut'))} · ${esc(move.reason)}</div><b>${money(move.amount)}</b></div>`).join('')
+  const voidRows = voids(ordersOn(shift.date)).map(row => `<div class="pay-line"><div>${esc(zurichTime(row.at))} · ${esc(row.kind)} · ${esc(row.reason)} ${esc(row.note)}</div><b>${money(row.amount)}</b></div>`).join('')
+  const closed = shift.closedAt ? `<p>${esc(t('dayClosed'))}</p>` : `
+    <div class="filters">
+      <input data-move-amount inputmode="decimal" placeholder="CHF" value="${esc(state.moveAmount)}" />
+      <input data-move-reason placeholder="${esc(t('reasonShort'))}" value="${esc(state.moveReason)}" />
+      <button type="button" data-cash-in>${esc(t('cashIn'))}</button>
+      <button type="button" data-cash-out>${esc(t('cashOut'))}</button>
+    </div>`
+  return `<div class="books"><h2>${esc(t('shift'))} · ${esc(shift.date)}</h2>
+    ${closed}
+    ${moves || `<p>${esc(t('noMoves'))}</p>`}
+    <div class="stats">
+      ${bookStat(t('startingCash'), money(shift.startingCash))}
+      ${bookStat(t('expected'), money(totals.expected))}
+      ${bookStat(t('gross'), money(totals.gross))}
+      ${bookStat(t('refunds'), money(totals.refunds))}
+      ${bookStat(t('discounts'), money(totals.discounts))}
+      ${bookStat(t('net'), money(totals.net))}
+      ${bookStat(t('card'), money(totals.byMethod.card))}
+      ${bookStat(t('twint'), money(totals.byMethod.twint))}
+      ${bookStat(t('cash'), money(totals.byMethod.cash))}
+      ${bookStat(`${t('vat')} 8.1%`, `${money(totals.vat['0.081'].net)} / ${money(totals.vat['0.081'].vat)}`)}
+      ${bookStat(`${t('vat')} 2.6%`, `${money(totals.vat['0.026'].net)} / ${money(totals.vat['0.026'].vat)}`)}
+    </div>
+    <h2>${esc(t('voids'))}</h2>
+    ${voidRows || `<p>${esc(t('noVoids'))}</p>`}
+    ${shift.closedAt ? `<p>${esc(t('counted'))} ${money(shift.countedCash)} · ${esc(t('difference'))} ${money(shift.difference)}</p>` : `
+      <label>${esc(t('counted'))}</label>
+      <input data-counted inputmode="decimal" value="${esc(state.counted)}" />
+      <p>${esc(t('difference'))}: ${difference == null ? '—' : money(difference)}</p>
+      <button type="button" class="save" data-close-day ${state.counted === '' ? 'disabled' : ''}>${esc(t('closeDay'))}</button>`}
+  </div>`
+}
+
+function receiptOrders() {
+  return searchReceipts(sheetToOrders(state.sheetData || {}), {
+    q: state.receiptQuery,
+    method: state.receiptMethod,
+    service: state.receiptService,
+  })
+}
+
+function receiptsView() {
+  if (state.sheetError) return `<div class="books"><h2>${esc(t('receipts'))}</h2><p>${esc(t('sheetOffline'))}</p></div>`
+  if (!state.sheetData) return `<div class="books"><h2>${esc(t('receipts'))}</h2><p>${esc(t('loading'))}</p></div>`
+  const methods = ['', 'card', 'twint', 'cash'].map(method => `<button type="button" data-receipt-method="${method}" aria-pressed="${state.receiptMethod === method}">${esc(method ? t(method) : t('all'))}</button>`).join('')
+  const services = ['', 'dine-in', 'takeout', 'delivery'].map(service => `<button type="button" data-receipt-service="${service}" aria-pressed="${state.receiptService === service}">${esc(service ? t(service === 'dine-in' ? 'dinein' : service) : t('all'))}</button>`).join('')
+  const open = receiptOrders().find(order => order.id === state.receiptId)
+  const detail = open ? `<div class="detail-card">
+      <button type="button" data-receipt-close>${esc(t('close'))}</button>
+      <h2>${esc(t('nr'))} ${esc(open.seq)} · ${money(open.total)}</h2>
+      <p>${esc(channelLabel(open))} · ${esc(methodLabel(currentPay(open)))}</p>
+      ${open.customer ? `<p>${esc(open.customer)}</p>` : ''}
+      ${(open.lines || []).map(line => `<div class="pay-line"><div>${esc(line.name)} · × ${line.qty}</div><b>${money(line.chargedChf)}</b></div>`).join('')}
+      <p>${esc(t('discounts'))} ${money(open.discountChf)} · ${esc(t('vat'))} ${money(open.vatChf)}</p>
+      ${(open.corrections || []).map(change => `<p>${esc(zurichTime(change.at))} ${esc(change.oldMethod)} → ${esc(change.newMethod)} ${esc(change.reason)} ${esc(change.note)}</p>`).join('')}
+    </div>` : ''
+  const groups = groupByDate(receiptOrders()).map(([day, rows]) => `<section><h2>${esc(day)}</h2>${rows.map(order => `<button type="button" class="order-row" data-receipt="${esc(order.id)}"><span>${esc(t('nr'))} ${esc(order.seq)} · ${esc(order.customer)} · ${esc(methodLabel(currentPay(order)))}</span><span>${money(order.total)}</span></button>`).join('')}</section>`).join('')
+  return `<div class="books"><h2>${esc(t('receipts'))}</h2>
+    <input data-receipt-q placeholder="${esc(t('search'))}" value="${esc(state.receiptQuery)}" />
+    <div class="filters">${methods}</div>
+    <div class="filters">${services}</div>
+    <button type="button" data-export-receipts>${esc(t('exportReceipts'))}</button>
+    ${detail || groups || `<p>${esc(t('noItems'))}</p>`}
+  </div>`
+}
+
+function activeRange() {
+  if (state.reportPreset === 'custom' && state.reportFrom && state.reportTo) return { from: state.reportFrom, to: state.reportTo }
+  return rangeFor(state.reportPreset, zurichDay())
+}
+
+function reportsView() {
+  if (state.sheetError) return `<div class="books"><h2>${esc(t('reports'))}</h2><p>${esc(t('sheetOffline'))}</p></div>`
+  if (!state.sheetData) return `<div class="books"><h2>${esc(t('reports'))}</h2><p>${esc(t('loading'))}</p></div>`
+  const presets = [['today', 'todayR'], ['yesterday', 'yesterday'], ['this-week', 'thisWeek'], ['last-week', 'lastWeek'], ['this-month', 'thisMonth'], ['last-month', 'lastMonth'], ['custom', 'custom']]
+  const buttons = presets.map(([id, key]) => `<button type="button" data-preset="${id}" aria-pressed="${state.reportPreset === id}">${esc(t(key))}</button>`).join('')
+  const custom = state.reportPreset === 'custom' ? `<div class="filters"><input data-report-from type="date" value="${esc(state.reportFrom)}" /><input data-report-to type="date" value="${esc(state.reportTo)}" /></div>` : ''
+  const range = activeRange()
+  const summed = report(sheetToOrders(state.sheetData), range)
+  const hours = Object.entries(summed.hours).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([hour, total]) => `<div class="pay-line"><div>${esc(hour)}</div><b>${money(total)}</b></div>`).join('')
+  return `<div class="books"><h2>${esc(t('reports'))}</h2>
+    <div class="filters">${buttons}</div>
+    ${custom}
+    <p>${esc(range.from)} – ${esc(range.to)}</p>
+    <div class="stats">
+      ${bookStat(t('orders'), String(summed.orders))}
+      ${bookStat(t('gross'), money(summed.gross))}
+      ${bookStat(t('discounts'), money(summed.discounts))}
+      ${bookStat(t('refunds'), money(summed.refunds))}
+      ${bookStat(t('net'), money(summed.net))}
+      ${bookStat(`${t('vat')} 8.1%`, `${money(summed.vat['0.081'].net)} / ${money(summed.vat['0.081'].vat)}`)}
+      ${bookStat(`${t('vat')} 2.6%`, `${money(summed.vat['0.026'].net)} / ${money(summed.vat['0.026'].vat)}`)}
+    </div>
+    <h2>${esc(t('byPay'))}</h2>
+    ${bookStat(t('card'), money(summed.byMethod.card))}${bookStat(t('twint'), money(summed.byMethod.twint))}${bookStat(t('cash'), money(summed.byMethod.cash))}
+    <h2>${esc(t('byType'))}</h2>
+    ${bookStat(t('dinein'), money(summed.byService['dine-in']))}${bookStat(t('takeout'), money(summed.byService.takeout))}${bookStat(t('delivery'), money(summed.byService.delivery))}
+    <h2>${esc(t('byItem'))}</h2>
+    ${summed.items.map(item => `<div class="pay-line"><div>${esc(item.name)} · ${item.qty}</div><b>${money(item.revenue)}</b></div>`).join('') || `<p>${esc(t('noItems'))}</p>`}
+    <h2>${esc(t('byHour'))}</h2>
+    ${hours || `<p>${esc(t('noItems'))}</p>`}
+    <h2>${esc(t('byDay'))}</h2>
+    ${summed.days.map(day => `<div class="pay-line"><div>${esc(day.day)} · ${day.orders}</div><b>${money(day.net)}</b></div>`).join('')}
+    <button type="button" data-export-report>${esc(t('exportReport'))}</button>
+  </div>`
+}
+
+function bossSheet() {
+  const locked = state.bossPrompt?.error === 'day-locked'
+  const message = locked ? t('dayLocked') : state.bossPrompt?.wrong ? t('bossWrong') : t('bossNeed')
+  return `<div class="boss-sheet"><div class="sheet-card">
+    <h2>${esc(t('dayClosed'))}</h2>
+    <p>${esc(message)}</p>
+    ${locked ? '' : `<input data-boss inputmode="numeric" autocomplete="off" />`}
+    ${locked ? '' : `<button type="button" class="save" data-boss-ok>${esc(t('confirm'))}</button>`}
+    <button type="button" data-boss-close>${esc(t('close'))}</button>
+  </div></div>`
+}
+
 function sizeSheet() {
   const item = findItem(state.sizeFor)
   if (!item) return ''
@@ -622,12 +856,16 @@ function bind() {
   app.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => {
     state.view = btn.dataset.view
     state.sizeFor = null
+    if (state.view === 'receipts' || state.view === 'reports' || state.view === 'shift') loadBooks()
     render()
   }))
   app.querySelector('[data-lock]')?.addEventListener('click', () => {
     setSession('')
+    clearBossPin()
     state.unlocked = false
     state.pin = ''
+    state.bossPrompt = null
+    state.pendingBoss = null
     render()
   })
   app.querySelectorAll('[data-section]').forEach(btn => btn.addEventListener('click', () => {
@@ -765,6 +1003,42 @@ function bind() {
     render()
   }))
   app.querySelector('[data-csv]')?.addEventListener('click', downloadCsv)
+  app.querySelector('[data-open-day]')?.addEventListener('click', openDay)
+  app.querySelector('[data-cash-in]')?.addEventListener('click', () => addMove('in'))
+  app.querySelector('[data-cash-out]')?.addEventListener('click', () => addMove('out'))
+  app.querySelector('[data-close-day]')?.addEventListener('click', closeDay)
+  trackInput('[data-shift-cash]', value => { state.shiftCash = value })
+  trackInput('[data-move-amount]', value => { state.moveAmount = value })
+  trackInput('[data-move-reason]', value => { state.moveReason = value })
+  trackInput('[data-counted]', value => { state.counted = value })
+  trackInput('[data-receipt-q]', value => { state.receiptQuery = value })
+  app.querySelectorAll('[data-receipt-method]').forEach(btn => btn.addEventListener('click', () => { state.receiptMethod = btn.dataset.receiptMethod; render() }))
+  app.querySelectorAll('[data-receipt-service]').forEach(btn => btn.addEventListener('click', () => { state.receiptService = btn.dataset.receiptService; render() }))
+  app.querySelectorAll('[data-receipt]').forEach(btn => btn.addEventListener('click', () => { state.receiptId = btn.dataset.receipt; render() }))
+  app.querySelector('[data-receipt-close]')?.addEventListener('click', () => { state.receiptId = ''; render() })
+  app.querySelector('[data-export-receipts]')?.addEventListener('click', exportReceipts)
+  app.querySelectorAll('[data-preset]').forEach(btn => btn.addEventListener('click', () => {
+    state.reportPreset = btn.dataset.preset
+    if (state.reportPreset !== 'custom') loadBooks()
+    render()
+  }))
+  app.querySelector('[data-report-from]')?.addEventListener('change', (e) => { state.reportFrom = e.target.value; loadBooks() })
+  app.querySelector('[data-report-to]')?.addEventListener('change', (e) => { state.reportTo = e.target.value; loadBooks() })
+  app.querySelector('[data-export-report]')?.addEventListener('click', exportReport)
+  app.querySelector('[data-boss-ok]')?.addEventListener('click', () => {
+    setBossPin(app.querySelector('[data-boss]')?.value || '')
+    bossReady = true
+    const run = state.pendingBoss
+    state.bossPrompt = null
+    state.pendingBoss = null
+    if (run) run()
+    bossReady = false
+  })
+  app.querySelector('[data-boss-close]')?.addEventListener('click', () => {
+    state.bossPrompt = null
+    state.pendingBoss = null
+    render()
+  })
   app.querySelectorAll('[data-close-sheet]').forEach(el => el.addEventListener('click', (e) => {
     if (e.target.closest('[data-sheet]') && !e.target.closest('button')) return
     state.sizeFor = null
@@ -914,6 +1188,8 @@ function finishCharge() {
 function applyCorrection() {
   const order = state.orders.find(item => item.id === state.openId)
   if (!order || !state.payMethod) return
+  if (!ensureBoss(order, () => applyCorrection())) return
+  const snapshot = JSON.parse(JSON.stringify(order))
   const row = {
     at: new Date().toISOString(),
     oldMethod: currentMethod(order),
@@ -938,7 +1214,7 @@ function applyCorrection() {
     note: row.note,
     device: row.device,
   })
-  flushQueue().then(paintSync).catch(paintSync)
+  watchBoss(order, snapshot, () => applyCorrection())
   state.view = 'today'
   render()
 }
@@ -946,6 +1222,8 @@ function applyCorrection() {
 function applyStatus(status) {
   const order = state.orders.find(item => item.id === state.openId)
   if (!order || !state.reason || (state.reason === 'other' && !state.reasonNote.trim())) return
+  if (!ensureBoss(order, () => applyStatus(status))) return
+  const snapshot = JSON.parse(JSON.stringify(order))
   order.status = status
   if (status === 'cancelled') order.cancelledAt = new Date().toISOString()
   const row = {
@@ -972,7 +1250,8 @@ function applyStatus(status) {
     note: row.note,
     device: row.device,
   })
-  rememberSync(order)
+  enqueueOrder(order)
+  watchBoss(order, snapshot, () => applyStatus(status))
   state.view = 'today'
   render()
 }
@@ -1061,6 +1340,142 @@ function syncLabel() {
   if (!endpointReady()) return t('local')
   const waiting = queueLength()
   return waiting ? `${waiting} ${t('waiting')}` : t('synced')
+}
+
+let bossReady = false
+
+function trackInput(selector, assign) {
+  const el = app.querySelector(selector)
+  el?.addEventListener('input', (e) => {
+    const pos = e.target.selectionStart
+    assign(e.target.value)
+    render()
+    const next = app.querySelector(selector)
+    if (next) {
+      next.focus()
+      if (pos != null) next.setSelectionRange(pos, pos)
+    }
+  })
+}
+
+function ensureBoss(order, run) {
+  if (!dayIsClosed(order.day)) return true
+  if (bossReady) return true
+  state.bossPrompt = { error: 'boss-pin' }
+  state.pendingBoss = run
+  render()
+  return false
+}
+
+function watchBoss(order, snapshot, again) {
+  flushQueue().then(result => {
+    paintSync()
+    if (!result || (result.error !== 'day-locked' && result.error !== 'boss-pin')) return
+    const current = state.orders.find(item => item.id === order.id)
+    if (current) {
+      Object.keys(current).forEach(key => delete current[key])
+      Object.assign(current, snapshot)
+    }
+    saveOrders(state.orders)
+    clearBossPin()
+    state.bossPrompt = { error: result.error, wrong: result.error === 'boss-pin' }
+    state.pendingBoss = result.error === 'boss-pin' ? again : null
+    render()
+  }).catch(paintSync)
+}
+
+function openDay() {
+  if (todayShift()) return
+  const starting = round2(state.shiftCash || 100)
+  const shift = {
+    id: crypto.randomUUID(),
+    date: zurichDay(),
+    startedAt: new Date().toISOString(),
+    startingCash: Number.isFinite(starting) ? starting : 100,
+    moves: [],
+    closedAt: '',
+    countedCash: null,
+    difference: null,
+  }
+  state.shifts.unshift(shift)
+  saveShifts(state.shifts)
+  enqueueShift(shiftPayload(shift, shiftTotals(shift)))
+  flushQueue().then(paintSync).catch(paintSync)
+  render()
+}
+
+function addMove(direction) {
+  const shift = todayShift()
+  if (!shift || shift.closedAt) return
+  const amount = round2(state.moveAmount)
+  const reason = state.moveReason.trim()
+  if (!Number.isFinite(amount) || amount <= 0 || !reason) return
+  const move = { id: crypto.randomUUID(), at: new Date().toISOString(), direction, amount, reason }
+  shift.moves.push(move)
+  saveShifts(state.shifts)
+  state.moveAmount = ''
+  state.moveReason = ''
+  enqueueMove({ move_id: move.id, date: shift.date, at: move.at, direction, amount_chf: amount, reason })
+  flushQueue().then(paintSync).catch(paintSync)
+  render()
+}
+
+function closeDay() {
+  const shift = todayShift()
+  if (!shift || shift.closedAt || state.counted === '') return
+  const counted = round2(state.counted)
+  const totals = shiftTotals(shift)
+  shift.closedAt = new Date().toISOString()
+  shift.countedCash = counted
+  shift.difference = round2(counted - totals.expected)
+  saveShifts(state.shifts)
+  enqueueShift(shiftPayload(shift, totals))
+  flushQueue().then(paintSync).catch(paintSync)
+  render()
+}
+
+async function loadBooks() {
+  const today = zurichDay()
+  const range = state.view === 'reports' ? activeRange() : { from: addDays(today, -370), to: today }
+  const data = await querySheet(range.from, range.to)
+  if (!data || data.ok !== true || !Array.isArray(data.orders)) {
+    state.sheetError = 'offline'
+    state.sheetData = null
+  } else {
+    state.sheetError = ''
+    state.sheetData = data
+  }
+  if (state.view === 'receipts' || state.view === 'reports' || state.view === 'shift') render()
+}
+
+function exportReceipts() {
+  const rows = ['date,order_no,customer,service,method,total_chf,discount_chf,vat_chf,status']
+  for (const order of receiptOrders()) {
+    rows.push([order.day, order.seq, order.customer, order.service, currentPay(order), Number(order.total).toFixed(2), Number(order.discountChf).toFixed(2), Number(order.vatChf).toFixed(2), order.status].map(csvEscape).join(','))
+  }
+  downloadText(`hiraya-receipts-${zurichDay()}.csv`, rows.join('\n'))
+}
+
+function exportReport() {
+  const summed = report(sheetToOrders(state.sheetData || {}), activeRange())
+  const rows = ['section,label,qty,amount_chf']
+  rows.push(['total', 'orders', summed.orders, ''].join(','))
+  rows.push(['total', 'gross', '', summed.gross.toFixed(2)].join(','))
+  rows.push(['total', 'discounts', '', summed.discounts.toFixed(2)].join(','))
+  rows.push(['total', 'refunds', '', summed.refunds.toFixed(2)].join(','))
+  rows.push(['total', 'net', '', summed.net.toFixed(2)].join(','))
+  for (const item of summed.items) rows.push(['item', item.name, item.qty, item.revenue.toFixed(2)].map(csvEscape).join(','))
+  for (const day of summed.days) rows.push(['day', day.day, day.orders, day.net.toFixed(2)].join(','))
+  downloadText(`hiraya-report-${activeRange().from}.csv`, rows.join('\n'))
+}
+
+function downloadText(name, text) {
+  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(a.href)
 }
 
 function rememberSync(order) {

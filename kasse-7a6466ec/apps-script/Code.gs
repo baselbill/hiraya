@@ -35,6 +35,13 @@ var CORRECTION_HEADERS = [
 var DISCOUNT_HEADERS = [
   'order_id', 'name', 'percent', 'amount_chf', 'scope', 'line_id'
 ];
+var SHIFT_HEADERS = [
+  'date', 'shift_id', 'started_at', 'closed_at', 'starting_cash', 'cash_in', 'cash_out',
+  'cash_sales', 'cash_refunds', 'expected_cash', 'counted_cash', 'difference',
+  'gross', 'refunds_chf', 'discounts_chf', 'net', 'card_chf', 'twint_chf', 'cash_chf',
+  'vat_81_net', 'vat_81', 'vat_26_net', 'vat_26'
+];
+var MOVE_HEADERS = ['move_id', 'date', 'at', 'direction', 'amount_chf', 'reason'];
 
 function setup() {
   var ss = ss_();
@@ -43,11 +50,15 @@ function setup() {
   var payments = ensureSheet_(ss, 'Payments', PAYMENT_HEADERS);
   var corrections = ensureSheet_(ss, 'Corrections', CORRECTION_HEADERS);
   var discounts = ensureSheet_(ss, 'Discounts', DISCOUNT_HEADERS);
+  var shifts = ensureSheet_(ss, 'Shifts', SHIFT_HEADERS);
+  var moves = ensureSheet_(ss, 'Cash moves', MOVE_HEADERS);
   orders.setFrozenRows(1);
   lines.setFrozenRows(1);
   payments.setFrozenRows(1);
   corrections.setFrozenRows(1);
   discounts.setFrozenRows(1);
+  shifts.setFrozenRows(1);
+  moves.setFrozenRows(1);
   var summary = ss.getSheetByName('Summary') || ss.insertSheet('Summary');
   summary.clear();
   summary.getRange('A1').setValue('Per day');
@@ -56,6 +67,12 @@ function setup() {
   );
   summary.getRange('E1').setValue('Payments are append-only. Corrections are append-only. Day totals on the till apply corrections.');
   summary.autoResizeColumns(1, 6);
+  var sales = ss.getSheetByName('Sales') || ss.insertSheet('Sales');
+  sales.clear();
+  sales.getRange('A1').setValue('Closed shifts');
+  sales.getRange('A2').setFormula(
+    "QUERY(Shifts!A:W,\"select A, C, D, E, J, K, L, M, N, O, P where A is not null label A 'date'\", 1)"
+  );
 }
 
 function doPost(e) {
@@ -68,8 +85,11 @@ function doPost(e) {
     if (!body) return json_({ ok: false, error: 'bad body' });
     if (body.action === 'unlock') return unlock_(body.passcode);
     if (!validSession_(body.session)) return json_({ ok: false, error: 'unauthorized' });
-    if (body.action === 'correction') return correction_(body.order);
-    return order_(body.order);
+    if (body.action === 'correction') return correction_(body);
+    if (body.action === 'shift') return shift_(body);
+    if (body.action === 'cash-move') return cashMove_(body);
+    if (body.action === 'query') return query_(body);
+    return order_(body.order, body.boss_pin);
   } catch (err) {
     return json_({ ok: false, error: 'failed' });
   } finally {
@@ -101,17 +121,24 @@ function unlock_(passcode) {
   return json_({ ok: true, session: makeSession_(key) });
 }
 
-function order_(order) {
+function order_(order, bossPin) {
   var problem = validateOrder_(order);
   if (problem) return json_({ ok: false, error: problem });
+  if (order.status === 'cancelled' || order.status === 'refunded') {
+    var gate = guardClosed_(order.date, bossPin);
+    if (gate) return json_(gate);
+  }
   if (tooManyOrders_()) return json_({ ok: false, error: 'busy' });
   writeOrder_(order);
   if (order.status === 'paid' && order.payment_method) appendPayment_(order);
   return json_({ ok: true });
 }
 
-function correction_(row) {
+function correction_(body) {
+  var row = body && body.order ? body.order : body;
   if (!row || !/^[A-Za-z0-9-]{8,80}$/.test(String(row.order_id || ''))) return json_({ ok: false, error: 'bad order_id' });
+  var gate = guardClosed_(row.date, body && body.boss_pin);
+  if (gate) return json_(gate);
   var reasons = ['wrong-button', 'customer-switched', 'other', 'cancel', 'refund'];
   if (reasons.indexOf(row.reason) === -1) return json_({ ok: false, error: 'bad reason' });
   if (row.reason === 'other' && !String(row.note || '').trim()) return json_({ ok: false, error: 'note required' });
@@ -259,6 +286,110 @@ function appendCorrection_(row) {
     round2_(row.amount_chf || 0), String(row.reason || ''), String(row.note || ''),
     String(row.device || '')
   ]);
+}
+
+function guardClosed_(date, bossPin) {
+  var sheet = ensureSheet_(ss_(), 'Shifts', SHIFT_HEADERS);
+  var found = findRow_(sheet, String(date || ''));
+  if (!found) return null;
+  var closed = sheet.getRange(found, 4).getValue();
+  if (closed === '' || closed == null) return null;
+  var configured = PropertiesService.getScriptProperties().getProperty('BOSS_PIN');
+  if (!configured) {
+    return { ok: false, error: 'day-locked', message: 'This day is closed. No boss PIN is set, so it stays locked.' };
+  }
+  if (digest_(String(bossPin || '')) !== digest_(String(configured))) {
+    return { ok: false, error: 'boss-pin', message: 'This day is closed. Enter the boss PIN.' };
+  }
+  return null;
+}
+
+function shift_(body) {
+  var row = body && body.shift;
+  if (!row || !/^\d{4}-\d{2}-\d{2}$/.test(String(row.date || ''))) return json_({ ok: false, error: 'bad date' });
+  if (!/^[A-Za-z0-9-]{8,80}$/.test(String(row.shift_id || ''))) return json_({ ok: false, error: 'bad shift' });
+  var sheet = ensureSheet_(ss_(), 'Shifts', SHIFT_HEADERS);
+  var found = findRow_(sheet, String(row.date));
+  if (found && sheet.getRange(found, 4).getValue()) {
+    return json_({ ok: false, error: 'day-locked', message: 'This day is already closed.' });
+  }
+  var values = [
+    String(row.date), String(row.shift_id), String(row.started_at || ''), String(row.closed_at || ''),
+    round2_(row.starting_cash), round2_(row.cash_in), round2_(row.cash_out), round2_(row.cash_sales),
+    round2_(row.cash_refunds), round2_(row.expected_cash), round2_(row.counted_cash), round2_(row.difference),
+    round2_(row.gross), round2_(row.refunds_chf), round2_(row.discounts_chf), round2_(row.net),
+    round2_(row.card_chf), round2_(row.twint_chf), round2_(row.cash_chf),
+    round2_(row.vat_81_net), round2_(row.vat_81), round2_(row.vat_26_net), round2_(row.vat_26)
+  ];
+  if (found) sheet.getRange(found, 1, 1, values.length).setValues([values]);
+  else sheet.appendRow(values);
+  return json_({ ok: true });
+}
+
+function cashMove_(body) {
+  var row = body && body.move;
+  if (!row || !/^\d{4}-\d{2}-\d{2}$/.test(String(row.date || ''))) return json_({ ok: false, error: 'bad date' });
+  if (row.direction !== 'in' && row.direction !== 'out') return json_({ ok: false, error: 'bad move' });
+  var amount = Number(row.amount_chf);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) return json_({ ok: false, error: 'bad amount' });
+  if (!String(row.reason || '').trim() || String(row.reason).length > 80) return json_({ ok: false, error: 'bad reason' });
+  var shifts = ensureSheet_(ss_(), 'Shifts', SHIFT_HEADERS);
+  var shiftRow = findRow_(shifts, String(row.date));
+  if (shiftRow && shifts.getRange(shiftRow, 4).getValue()) {
+    return json_({ ok: false, error: 'day-locked', message: 'This day is already closed.' });
+  }
+  var sheet = ensureSheet_(ss_(), 'Cash moves', MOVE_HEADERS);
+  if (findRow_(sheet, String(row.move_id || ''))) return json_({ ok: true });
+  sheet.appendRow([
+    String(row.move_id || Utilities.getUuid()), String(row.date), String(row.at || ''),
+    row.direction, round2_(amount), String(row.reason).trim()
+  ]);
+  return json_({ ok: true });
+}
+
+function query_(body) {
+  var query = body && body.query || {};
+  var from = String(query.from || '0000-01-01');
+  var to = String(query.to || '9999-12-31');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return json_({ ok: false, error: 'bad date' });
+  var ss = ss_();
+  return json_({
+    ok: true,
+    orders: rowsBetween_(ensureSheet_(ss, 'Orders', ORDER_HEADERS), 'date', from, to),
+    lines: rowsBetween_(ensureSheet_(ss, 'Order lines', LINE_HEADERS), 'date', from, to),
+    corrections: rowsBetween_(ensureSheet_(ss, 'Corrections', CORRECTION_HEADERS), 'date', from, to),
+    shifts: rowsBetween_(ensureSheet_(ss, 'Shifts', SHIFT_HEADERS), 'date', from, to),
+    moves: rowsBetween_(ensureSheet_(ss, 'Cash moves', MOVE_HEADERS), 'date', from, to)
+  });
+}
+
+function rowsBetween_(sheet, field, from, to) {
+  var values = sheet.getDataRange().getValues();
+  if (!values.length) return [];
+  var headers = values[0].map(function (header) { return String(header || ''); });
+  var index = headers.indexOf(field);
+  var out = [];
+  for (var i = 1; i < values.length && out.length < 2000; i++) {
+    var day = cell_(index === -1 ? '' : values[i][index]).slice(0, 10);
+    if (index !== -1 && (day < from || day > to)) continue;
+    var obj = {};
+    var blank = true;
+    for (var c = 0; c < headers.length; c++) {
+      if (!headers[c]) continue;
+      var value = cell_(values[i][c]);
+      obj[headers[c]] = value;
+      if (value !== '' && value != null) blank = false;
+    }
+    if (!blank) out.push(obj);
+  }
+  return out;
+}
+
+function cell_(value) {
+  if (Object.prototype.toString.call(value) === '[object Date]') {
+    return Utilities.formatDate(value, 'Europe/Zurich', "yyyy-MM-dd'T'HH:mm:ss");
+  }
+  return value == null ? '' : String(value);
 }
 
 function tooManyOrders_() {
