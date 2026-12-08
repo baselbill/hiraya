@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addDays, rangeFor, closedDayDecision, expectedCash, summarize, voids, report, searchReceipts, groupByDate,
+  addDays, rangeFor, closedDayDecision, expectedCash, summarize, voids, report, searchReceipts, groupByDate, round2,
 } from './books.js'
 
 const sale = (extra) => ({
@@ -28,7 +28,8 @@ test('summary separates gross, refunds, discounts, methods and VAT', () => {
     lines: [], corrections: [{ newMethod: 'refunded', oldMethod: 'cash', amount: 10, reason: 'other', note: 'wait', at: '2026-12-08T12:00:00.000Z' }],
   })
   const totals = summarize([sale(), refund], [{ direction: 'in', amount: 10 }, { direction: 'out', amount: 4 }], 100)
-  assert.equal(totals.gross, 30)
+  assert.equal(totals.gross, 32)
+  assert.equal(totals.net, round2(totals.gross - totals.discounts - totals.refunds))
   assert.equal(totals.refunds, 10)
   assert.equal(totals.net, 20)
   assert.equal(totals.discounts, 2)

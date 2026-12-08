@@ -5,6 +5,7 @@ import { loadOrders, saveOrders, nextSeq, zurichDay, zurichTime, loadShifts, sav
 import { enqueueOrder, enqueueCorrection, enqueueShift, enqueueMove, querySheet, endpointReady, flushQueue, queueLength, unlock, getSession, setSession, setBossPin, clearBossPin } from './sync.js'
 import { viewportChange } from './viewport.js'
 import { sourceField } from './source.js'
+import { priceLines, sumPriced } from './price.js'
 import { summarize, voids, rangeFor, addDays, report, searchReceipts, groupByDate, sheetToOrders, currentPay } from './books.js'
 
 const catalog = buildCatalog(rawMenu)
@@ -109,6 +110,7 @@ const state = {
   service: '',
   query: '',
   orderDiscount: null,
+  orderFixed: '',
   detailsOpen: false,
   lineEdit: null,
   shifts: loadShifts(),
@@ -250,44 +252,35 @@ function visibleItems(section) {
 }
 
 function pricedLines() {
-  const rate = vatRate(state.service)
-  const orderPct = state.orderDiscount?.percent || 0
-  return state.lines.map(line => {
-    const menu = round2(line.unit * line.qty)
-    const linePct = line.discount?.percent || 0
-    const charged = round2(menu * (1 - linePct / 100) * (1 - orderPct / 100))
-    const net = rate ? round2(charged / (1 + rate)) : charged
-    const vat = round2(charged - net)
-    return { line, menu, charged, discount: round2(menu - charged), net, vat, rate }
+  return priceLines(state.lines, {
+    orderPercent: state.orderDiscount?.percent || 0,
+    orderAmount: state.orderFixed,
+    rate: vatRate(state.service),
   })
 }
 
 function payableSummary(rows = pricedLines()) {
-  return rows.reduce((sum, row) => ({
-    charged: round2(sum.charged + row.charged),
-    discount: round2(sum.discount + row.discount),
-    vat: round2(sum.vat + row.vat),
-    net: round2(sum.net + row.net),
-    rate: row.rate,
-  }), { charged: 0, discount: 0, vat: 0, net: 0, rate: vatRate(state.service) })
+  return { ...sumPriced(rows), rate: vatRate(state.service) }
 }
 
 function discountRecords(rows) {
   const records = []
-  if (state.orderDiscount) {
-    const amount = round2(rows.reduce((sum, row) => {
-      const linePct = row.line.discount?.percent || 0
-      const afterLine = row.menu * (1 - linePct / 100)
-      return sum + (afterLine - row.charged)
-    }, 0))
-    records.push({ name: state.orderDiscount.name, percent: state.orderDiscount.percent, amountChf: amount, scope: 'order' })
+  const percent = state.orderDiscount?.percent
+  if (percent === 10 || percent === 15) {
+    const base = round2(rows.reduce((sum, row) => sum + (row.menu - row.lineDiscount), 0))
+    records.push({
+      name: state.orderDiscount.name,
+      percent,
+      amountChf: round2(base * percent / 100),
+      scope: 'order',
+    })
   }
   for (const row of rows) {
-    if (!row.line.discount) continue
+    if (!row.line.discount?.percent) continue
     records.push({
       name: row.line.discount.name,
       percent: row.line.discount.percent,
-      amountChf: round2(row.menu * row.line.discount.percent / 100),
+      amountChf: row.lineDiscount,
       scope: 'line',
       lineId: row.line.id,
     })
@@ -404,7 +397,15 @@ function itemCard(item) {
 }
 
 function lineExtra(line) {
-  return [lineSize(line), line.discount?.name, state.orderDiscount?.name, (line.note || '').trim()].filter(Boolean).join(' · ')
+  const bits = []
+  if (lineSize(line)) bits.push(lineSize(line))
+  if (line.discount?.percent) bits.push('− ' + line.discount.percent + '%')
+  if ((line.note || '').trim()) bits.push(line.note.trim())
+  return bits.join(' · ')
+}
+
+function discountLabel(amount) {
+  return '− ' + money(amount)
 }
 
 function detailsSummary() {
@@ -413,7 +414,8 @@ function detailsSummary() {
     if (state.pickup && state.pickup !== 'asap') bits.push(t(state.pickup))
     if (state.customer.trim()) bits.push(state.customer.trim())
   }
-  if (state.orderDiscount) bits.push(state.orderDiscount.name)
+  if (state.orderDiscount) bits.push('− ' + state.orderDiscount.name)
+  if (Number(state.orderFixed) > 0) bits.push(discountLabel(state.orderFixed))
   if (state.note.trim()) bits.push(t('note'))
   return bits.length ? `${t('details')} · ${bits.join(' · ')}` : t('details')
 }
@@ -437,7 +439,7 @@ function ticketInner(wide) {
   const priced = payableSummary(rows)
   const meta = [
     state.service ? `${t('vat')} ${rateLabel(priced.rate)} ${money(priced.vat)}` : '',
-    priced.discount > 0 ? `${t('discounts')} ${money(priced.discount)}` : '',
+    priced.discount > 0 ? `${t('discounts')} ${discountLabel(priced.discount)}` : '',
   ].filter(Boolean).join(' · ')
   return `<header>
       <div class="modes service">${services}</div>
@@ -460,6 +462,7 @@ function detailsSheet() {
     <div class="sheet-card">
       <div class="sheet-head"><h2>${esc(t('orderDetails'))}</h2><button type="button" data-close-details>${esc(t('close'))}</button></div>
       <div class="modes presets">${presets}</div>
+      <input data-order-chf inputmode="decimal" placeholder="${esc(t('discounts'))} CHF" value="${esc(state.orderFixed)}" />
       ${awayFields}
       <textarea data-note placeholder="${esc(t('note'))}" rows="2">${esc(state.note)}</textarea>
     </div>
@@ -530,10 +533,11 @@ function payScreen(inner) {
 
 function chargeView() {
   const rows = pricedLines()
+  const priced = payableSummary(rows)
   const list = rows.map(row => `<div class="pay-line"><div><b>${esc(row.line.name)}</b><div>${esc(lineExtra(row.line))} · × ${row.line.qty}</div></div><b>${money(row.charged)}</b></div>`).join('')
-  const total = money(payableSummary(rows).charged)
+  const off = priced.discount > 0 ? `<div class="hint">${esc(t('discounts'))} ${discountLabel(priced.discount)}</div>` : ''
   const buttons = METHODS.map(method => `<button type="button" class="pay-${method}" data-pay="${method}">${esc(t(method))}</button>`).join('')
-  return payScreen(`<div class="hint">${esc(t('save'))}</div><div class="pay-lines">${list}</div><div class="sum">${total}</div><div class="pay-methods">${buttons}</div>`)
+  return payScreen(`<div class="hint">${esc(t('save'))}</div><div class="pay-lines">${list}</div>${off}<div class="sum">${money(priced.charged)}</div><div class="pay-methods">${buttons}</div>`)
 }
 
 function cashView() {
@@ -934,7 +938,7 @@ function bind() {
     state.payMethod = btn.dataset.pay
     state.reasonFor = ''
     if (state.payMethod === 'cash') { state.tender = 0; state.view = 'cash' }
-    else { state.tender = totalOf(state.lines); state.view = 'payconfirm' }
+    else { state.tender = payableSummary().charged; state.view = 'payconfirm' }
     render()
   }))
   app.querySelectorAll('[data-cash]').forEach(btn => btn.addEventListener('click', () => {
@@ -1007,6 +1011,7 @@ function bind() {
   app.querySelector('[data-cash-in]')?.addEventListener('click', () => addMove('in'))
   app.querySelector('[data-cash-out]')?.addEventListener('click', () => addMove('out'))
   app.querySelector('[data-close-day]')?.addEventListener('click', closeDay)
+  trackInput('[data-order-chf]', value => { state.orderFixed = value })
   trackInput('[data-shift-cash]', value => { state.shiftCash = value })
   trackInput('[data-move-amount]', value => { state.moveAmount = value })
   trackInput('[data-move-reason]', value => { state.moveReason = value })
@@ -1174,6 +1179,7 @@ function finishCharge() {
   state.note = ''
   state.pickup = 'asap'
   state.orderDiscount = null
+  state.orderFixed = ''
   state.service = ''
   state.detailsOpen = false
   state.lineEdit = null
