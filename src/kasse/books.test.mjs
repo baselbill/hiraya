@@ -110,6 +110,17 @@ test('cash rounding stays out of net and VAT and adjusts the drawer', () => {
   assert.equal(merged[0].cashPaid, 10)
 })
 
+test('a parked order is not a sale until it is paid', () => {
+  const parked = sale({ id: 'park', status: 'open', total: 30, discountChf: 0, paymentMethod: '', lines: [] })
+  const paid = sale({ total: 10.02, discountChf: 0, cashPaid: 10, cashRounding: -0.02, lines: [{ name: 'Miso', qty: 1, chargedChf: 10.02, vatRate: 0.026, vatChf: 0.25, netChf: 9.77 }] })
+  const totals = summarize([parked, paid])
+  assert.equal(totals.orders, 1)
+  assert.equal(totals.net, 10.02)
+  assert.equal(totals.gross, 10.02)
+  assert.equal(totals.cashSales, 10)
+  assert.equal(totals.vat['0.026'].vat, 0.25)
+})
+
 test('a sheet order keeps the line note and cash rounding', () => {
   const orders = sheetToOrders({
     orders: [{
