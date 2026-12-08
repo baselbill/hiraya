@@ -277,7 +277,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .modes + .modes { margin-top: 8px; }
 .modes.service button, .modes.presets button { min-height: 44px; font-size: 15px; }
 .ticket-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
-.clear-order {
+.clear-order, .park-order {
   flex: 0 0 auto;
   min-height: 44px;
   margin: 0;
@@ -289,11 +289,27 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   font-weight: 700;
   font-size: 15px;
 }
+.park-order:disabled { opacity: 0.4; }
+.nav .count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+}
 .clear-ask { color: var(--linen); }
 .clear-ask h2 { margin: 0; color: var(--linen); font-size: 24px; line-height: 1.25; }
 .clear-actions { display: flex; gap: 12px; }
 .clear-actions .wide-btn { flex: 1; min-height: 52px; font-size: 16px; white-space: nowrap; }
 .clear-actions .wide-btn.ink { background: transparent; color: var(--linen); border: 2px solid var(--linen); }
+.clear-actions.parked { flex-direction: column; }
+.clear-actions.parked .wide-btn { white-space: normal; }
 .details-chip {
   width: auto;
   flex: 1 1 160px;

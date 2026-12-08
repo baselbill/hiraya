@@ -86,6 +86,12 @@ test('a line note with umlauts and cash rounding are stored at the end', () => {
   assert.equal(script.validateOrder_(body), 'line note too long')
 })
 
+test('an unpaid parked order still passes the current script', () => {
+  const body = order({ status: 'open', payment_method: '', cash_rounding_chf: 0 })
+  assert.equal(script.validateOrder_(body), '')
+  assert.equal(script.orderCells_(body).at(-1), 0)
+})
+
 test('the client payload sends the line note without changing the bill', () => {
   const note = 'Bitte ohne Wasabi, extra Ingwer, Käse nicht und Sojasauce für den Gast am Fenster.'
   const payload = toPayload({

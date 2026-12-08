@@ -7,7 +7,7 @@ import { viewportChange } from './viewport.js'
 import { sourceField } from './source.js'
 import { priceLines, sumPriced } from './price.js'
 import { payBackView, leaveChargeFields } from './pay.js'
-import { needsClearConfirm, freshTicket, CLEAR_LABEL, CLEAR_ASK, CLEAR_CANCEL, CLEAR_YES } from './ticket.js'
+import { needsClearConfirm, freshTicket, CLEAR_LABEL, CLEAR_ASK, CLEAR_CANCEL, CLEAR_YES, PARK_LABEL, PARK_ASK, PARK_DELETE, PARK_BACK, RESUME_LABEL, canPark, waitingCount, storeCharged } from './ticket.js'
 import { amountDue, roundingText, ROUNDING_LABEL, amountToRefund, changeFrom } from './cash.js'
 import { summarize, voids, rangeFor, addDays, report, searchReceipts, groupByDate, sheetToOrders, currentPay, vatKey, csvDocument, attachRounding } from './books.js'
 
@@ -117,6 +117,7 @@ const state = {
   detailsOpen: false,
   lineEdit: null,
   clearAsk: false,
+  parkId: '',
   shifts: loadShifts(),
   shiftCash: '100',
   moveAmount: '',
@@ -348,7 +349,7 @@ function shell() {
       ${langToggle()}
       <div class="navs">
         <button type="button" class="nav" data-view="order" aria-pressed="${state.view === 'order'}">${esc(t('till'))}</button>
-        <button type="button" class="nav" data-view="open" aria-pressed="${state.view === 'open'}">${esc(t('open'))}</button>
+        <button type="button" class="nav" data-view="open" aria-pressed="${state.view === 'open'}">${esc(t('open'))}${waitingCount(state.orders, state.parkId) ? `<span class="count">${waitingCount(state.orders, state.parkId)}</span>` : ''}</button>
         <button type="button" class="nav" data-view="today" aria-pressed="${state.view === 'today'}">${esc(t('today'))}</button>
         <button type="button" class="nav" data-view="shift" aria-pressed="${state.view === 'shift'}">${esc(t('shift'))}</button>
         <button type="button" class="nav" data-view="receipts" aria-pressed="${state.view === 'receipts'}">${esc(t('receipts'))}</button>
@@ -453,6 +454,7 @@ function ticketInner(wide) {
   return `<header>
       <div class="modes service">${services}</div>
       <div class="ticket-tools">
+        <button type="button" class="park-order" data-park ${canPark(state.lines) ? '' : 'disabled'}>${esc(PARK_LABEL)}</button>
         <button type="button" class="clear-order" data-clear>${esc(CLEAR_LABEL)}</button>
         <button type="button" class="details-chip" data-details>${esc(detailsSummary())}</button>
       </div>
@@ -466,13 +468,17 @@ function ticketInner(wide) {
 }
 
 function clearAsk() {
+  const parked = state.clearAsk === 'parked'
+  const actions = parked
+    ? `<button type="button" class="wide-btn ghost" data-clear-cancel>${esc(CLEAR_CANCEL)}</button>
+       <button type="button" class="wide-btn ghost" data-park-back>${esc(PARK_BACK)}</button>
+       <button type="button" class="wide-btn ink" data-park-delete>${esc(PARK_DELETE)}</button>`
+    : `<button type="button" class="wide-btn ghost" data-clear-cancel>${esc(CLEAR_CANCEL)}</button>
+       <button type="button" class="wide-btn ink" data-clear-yes>${esc(CLEAR_YES)}</button>`
   return `<div class="boss-sheet" role="dialog" aria-modal="true">
     <div class="sheet-card clear-ask">
-      <h2>${esc(CLEAR_ASK)}</h2>
-      <div class="clear-actions">
-        <button type="button" class="wide-btn ghost" data-clear-cancel>${esc(CLEAR_CANCEL)}</button>
-        <button type="button" class="wide-btn ink" data-clear-yes>${esc(CLEAR_YES)}</button>
-      </div>
+      <h2>${esc(parked ? PARK_ASK : CLEAR_ASK)}</h2>
+      <div class="clear-actions${parked ? ' parked' : ''}">${actions}</div>
     </div>
   </div>`
 }
@@ -610,9 +616,9 @@ function reasonView() {
 }
 
 function openView() {
-  const open = state.orders.filter(o => o.status === 'open').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  const rows = open.map(o => `<button type="button" class="order-row" data-open="${esc(o.id)}">
-    <span>${esc(t('nr'))} ${o.seq}${channelLabel(o) ? ` · ${esc(channelLabel(o))}` : ''} · ${zurichTime(o.createdAt)}</span>
+  const open = state.orders.filter(o => o.status === 'open' && o.id !== state.parkId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const rows = open.map(o => `<button type="button" class="order-row" data-resume="${esc(o.id)}">
+    <span>${esc(t('nr'))} ${o.seq} · ${esc(zurichTime(o.createdAt))}${o.customer ? ` · ${esc(o.customer)}` : ''}${channelLabel(o) ? ` · ${esc(channelLabel(o))}` : ''}</span>
     <span>${money(o.total)}</span>
   </button>`).join('')
   return `<div class="list-view"><h2>${esc(t('openOrders'))}</h2>${rows || `<p>${esc(t('noneOpen'))}</p>`}</div>`
@@ -633,7 +639,7 @@ function detailView() {
     <div class="hint">${esc(t('pickup'))}: ${esc(t(o.pickup) || o.pickup)}</div>
     <div class="lines">${lines}</div>
     <div class="actions">
-      ${o.status === 'open' ? `<button type="button" class="wide-btn" data-paid="${esc(o.id)}">${esc(t('paid'))}</button>` : ''}
+      ${o.status === 'open' ? `<button type="button" class="wide-btn" data-resume="${esc(o.id)}">${esc(RESUME_LABEL)}</button>` : ''}
       ${o.status === 'paid' ? `<button type="button" class="wide-btn" data-change-pay="${esc(o.id)}">${esc(t('changePay'))}</button><button type="button" class="wide-btn ink" data-refund="${esc(o.id)}">${esc(t('refund'))}</button>` : ''}
       ${o.status !== 'cancelled' && o.status !== 'refunded' ? `<button type="button" class="wide-btn ink" data-cancel="${esc(o.id)}">${esc(t('cancel'))}</button>` : ''}
     </div>
@@ -963,9 +969,13 @@ function bind() {
   app.querySelector('[data-customer]')?.addEventListener('input', (e) => { state.customer = e.target.value })
   app.querySelector('[data-note]')?.addEventListener('input', (e) => { state.note = e.target.value })
   app.querySelector('[data-cart]')?.addEventListener('click', () => { state.cartOpen = !state.cartOpen; render() })
+  app.querySelector('[data-park]')?.addEventListener('click', parkTicket)
   app.querySelector('[data-clear]')?.addEventListener('click', requestClear)
   app.querySelector('[data-clear-cancel]')?.addEventListener('click', () => { state.clearAsk = false; render() })
   app.querySelector('[data-clear-yes]')?.addEventListener('click', applyClear)
+  app.querySelector('[data-park-back]')?.addEventListener('click', putBackParked)
+  app.querySelector('[data-park-delete]')?.addEventListener('click', deleteParked)
+  app.querySelectorAll('[data-resume]').forEach(btn => btn.addEventListener('click', () => resumeParked(btn.dataset.resume)))
   app.querySelector('[data-save]')?.addEventListener('click', beginCharge)
   app.querySelectorAll('[data-pay]').forEach(btn => btn.addEventListener('click', () => {
     state.payMethod = btn.dataset.pay
@@ -1141,12 +1151,122 @@ function changeQty(id, dir) {
 }
 
 function requestClear() {
+  if (state.parkId) {
+    state.clearAsk = 'parked'
+    render()
+    return
+  }
   if (!needsClearConfirm(state.lines)) {
     applyClear()
     return
   }
-  state.clearAsk = true
+  state.clearAsk = 'plain'
   render()
+}
+
+function ticketSnapshot(existing) {
+  const rows = pricedLines()
+  const summary = payableSummary(rows)
+  const day = existing?.day || zurichDay()
+  return {
+    id: existing?.id || crypto.randomUUID(),
+    day,
+    seq: existing?.seq || nextSeq(state.orders, day),
+    createdAt: existing?.createdAt || new Date().toISOString(),
+    paidAt: null,
+    type: '',
+    status: 'open',
+    paymentMethod: '',
+    service: state.service,
+    tender: 0,
+    cashPaid: null,
+    cashRounding: 0,
+    changeDue: 0,
+    discountChf: summary.discount,
+    vatChf: summary.vat,
+    netChf: summary.net,
+    discounts: discountRecords(rows),
+    corrections: existing?.corrections || [],
+    customer: state.customer.trim(),
+    pickup: state.pickup,
+    note: state.note.trim(),
+    orderDiscount: state.orderDiscount,
+    orderFixed: state.orderFixed,
+    lines: rows.map(row => ({
+      ...row.line,
+      orderType: state.service,
+      vatRate: row.rate,
+      vatChf: row.vat,
+      netChf: row.net,
+      discountChf: row.discount,
+      chargedChf: row.charged,
+      menuChf: row.menu,
+    })),
+    total: summary.charged,
+    lang: state.lang,
+    device: deviceLabel(),
+    cancelledAt: null,
+    sync: 'local',
+  }
+}
+
+function upsertOrder(order) {
+  const index = state.orders.findIndex(item => item.id === order.id)
+  if (index >= 0) state.orders[index] = order
+  else state.orders.unshift(order)
+  saveOrders(state.orders)
+  rememberSync(order)
+}
+
+function parkTicket() {
+  if (!canPark(state.lines)) return
+  const existing = state.parkId ? state.orders.find(order => order.id === state.parkId && order.status === 'open') : null
+  upsertOrder(ticketSnapshot(existing))
+  state.parkId = ''
+  applyClear()
+}
+
+function resumeParked(id) {
+  const order = state.orders.find(item => item.id === id && item.status === 'open')
+  if (!order) return
+  if (state.parkId && state.parkId !== id && state.lines.length) {
+    const current = state.orders.find(item => item.id === state.parkId && item.status === 'open')
+    upsertOrder(ticketSnapshot(current))
+  }
+  state.lines = (order.lines || []).map(line => ({ ...line }))
+  state.service = order.service || ''
+  state.customer = order.customer || ''
+  state.note = order.note || ''
+  state.pickup = order.pickup || 'asap'
+  state.orderDiscount = order.orderDiscount || null
+  state.orderFixed = order.orderFixed || ''
+  state.parkId = order.id
+  state.detailsOpen = false
+  state.lineEdit = null
+  state.clearAsk = false
+  state.view = 'order'
+  render()
+}
+
+function putBackParked() {
+  if (state.lines.length) {
+    const existing = state.orders.find(order => order.id === state.parkId && order.status === 'open')
+    upsertOrder(ticketSnapshot(existing))
+  }
+  state.parkId = ''
+  applyClear()
+}
+
+function deleteParked() {
+  const order = state.orders.find(item => item.id === state.parkId)
+  if (order) {
+    order.status = 'cancelled'
+    order.cancelledAt = new Date().toISOString()
+    saveOrders(state.orders)
+    rememberSync(order)
+  }
+  state.parkId = ''
+  applyClear()
 }
 
 function applyClear() {
@@ -1206,11 +1326,12 @@ function finishCharge() {
   const total = bill.exact
   const tender = state.payMethod === 'cash' ? state.tender : bill.due
   const day = zurichDay()
+  const existing = state.parkId ? state.orders.find(item => item.id === state.parkId && item.status === 'open') : null
   const order = {
-    id: crypto.randomUUID(),
-    day,
-    seq: nextSeq(state.orders, day),
-    createdAt: new Date().toISOString(),
+    id: existing?.id || crypto.randomUUID(),
+    day: existing?.day || day,
+    seq: existing?.seq || nextSeq(state.orders, day),
+    createdAt: existing?.createdAt || new Date().toISOString(),
     paidAt: new Date().toISOString(),
     type: '',
     status: 'paid',
@@ -1244,7 +1365,8 @@ function finishCharge() {
     cancelledAt: null,
     sync: 'local',
   }
-  state.orders.unshift(order)
+  state.orders = storeCharged(state.orders, state.parkId, order)
+  state.parkId = ''
   saveOrders(state.orders)
   state.lines = []
   state.customer = ''
