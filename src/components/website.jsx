@@ -1304,8 +1304,8 @@ const Footer = ({ lang, onLang, phase }) => {
 const FISH_ROWS = [
   ['fish.salmon', 'fish.salmon.origin'],
   ['fish.tuna', 'fish.tuna.origin'],
+  ['fish.eel', 'fish.eel.origin'],
   ['fish.ebi', 'fish.ebi.origin'],
-  ['fish.surimi', 'fish.surimi.origin'],
 ];
 
 const FAQ_KEYS = [
