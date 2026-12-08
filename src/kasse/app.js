@@ -8,7 +8,8 @@ import { sourceField } from './source.js'
 import { priceLines, sumPriced } from './price.js'
 import { payBackView, leaveChargeFields } from './pay.js'
 import { needsClearConfirm, freshTicket, CLEAR_LABEL, CLEAR_ASK, CLEAR_CANCEL, CLEAR_YES } from './ticket.js'
-import { summarize, voids, rangeFor, addDays, report, searchReceipts, groupByDate, sheetToOrders, currentPay, vatKey, csvDocument } from './books.js'
+import { amountDue, roundingText, ROUNDING_LABEL, amountToRefund, changeFrom } from './cash.js'
+import { summarize, voids, rangeFor, addDays, report, searchReceipts, groupByDate, sheetToOrders, currentPay, vatKey, csvDocument, attachRounding } from './books.js'
 
 const catalog = buildCatalog(rawMenu)
 const PICKUP = ['asap', '+15', '+30', '+45']
@@ -564,22 +565,25 @@ function chargeView() {
 }
 
 function cashView() {
-  const total = payableSummary().charged
-  const notes = cashNotes(total).map(note => `<button type="button" data-cash="${note}" aria-pressed="${state.tender === note}">${money(note)}</button>`).join('')
-  const change = state.tender ? Math.round((state.tender - total) * 100) / 100 : null
+  const bill = amountDue(payableSummary().charged, 'cash')
+  const notes = cashNotes(bill.due).map(note => `<button type="button" data-cash="${note}" aria-pressed="${state.tender === note}">${money(note)}</button>`).join('')
+  const change = state.tender ? changeFrom(state.tender, bill.due) : null
   const changeText = change == null ? '' : change <= 0 ? t('noChange') : `${t('changeDue')} ${money(change)}`
-  return payScreen(`<button type="button" class="wide-btn ghost" data-view="charge">${esc(t('back'))}</button><div class="sum">${money(total)}</div><div class="pay-methods">${notes}</div><div class="hint">${esc(changeText)}</div><button type="button" class="save" data-cash-continue ${state.tender ? '' : 'disabled'}>${esc(t('confirm'))}</button>`)
+  const honest = bill.rounding ? `<div class="hint">${money(bill.exact)}</div><div class="rounding">${esc(roundingText(bill.rounding))}</div>` : ''
+  return payScreen(`<button type="button" class="wide-btn ghost" data-view="charge">${esc(t('back'))}</button>${honest}<div class="sum">${money(bill.due)}</div><div class="pay-methods">${notes}</div><div class="hint">${esc(changeText)}</div><button type="button" class="save" data-cash-continue ${state.tender ? '' : 'disabled'}>${esc(t('confirm'))}</button>`)
 }
 
 function payConfirmView() {
   const correcting = state.reasonFor === 'change'
   const order = state.orders.find(item => item.id === state.openId)
-  const total = correcting ? order?.total || 0 : payableSummary().charged
-  const heading = `${methodLabel(state.payMethod).toUpperCase()}, ${money(total)}`
-  const sumup = !correcting && state.payMethod === 'card' ? `<div class="hint">${esc(t('sumupEnter'))} ${money(total)} ${esc(t('sumupNow'))}</div>` : ''
-  const cashChange = !correcting && state.payMethod === 'cash' ? `<div class="hint">${state.tender - total > 0 ? `${esc(t('changeDue'))} ${money(state.tender - total)}` : esc(t('noChange'))}</div>` : ''
-  const compare = correcting ? `<div class="hint">${esc(t('oldMethod'))}: ${esc(methodLabel(currentMethod(order)))}</div><div class="hint">${esc(t('newMethod'))}: ${esc(methodLabel(state.payMethod))}</div><div class="hint">${money(total)}</div>` : ''
-  return payScreen(`<button type="button" class="wide-btn ghost" data-back-pay>${esc(t('back'))}</button><div class="sum">${esc(heading)}</div>${sumup}${cashChange}${compare}<button type="button" class="save" data-pay-confirm>${esc(t('confirm'))}</button>`)
+  const exact = correcting ? order?.total || 0 : payableSummary().charged
+  const bill = correcting ? { due: exact, rounding: 0 } : amountDue(exact, state.payMethod)
+  const heading = `${methodLabel(state.payMethod).toUpperCase()}, ${money(bill.due)}`
+  const roundLine = bill.rounding ? `<div class="rounding">${esc(roundingText(bill.rounding))}</div>` : ''
+  const sumup = !correcting && state.payMethod === 'card' ? `<div class="hint">${esc(t('sumupEnter'))} ${money(bill.due)} ${esc(t('sumupNow'))}</div>` : ''
+  const cashChange = !correcting && state.payMethod === 'cash' ? `<div class="hint">${state.tender - bill.due > 0 ? `${esc(t('changeDue'))} ${money(changeFrom(state.tender, bill.due))}` : esc(t('noChange'))}</div>` : ''
+  const compare = correcting ? `<div class="hint">${esc(t('oldMethod'))}: ${esc(methodLabel(currentMethod(order)))}</div><div class="hint">${esc(t('newMethod'))}: ${esc(methodLabel(state.payMethod))}</div><div class="hint">${money(exact)}</div>` : ''
+  return payScreen(`<button type="button" class="wide-btn ghost" data-back-pay>${esc(t('back'))}</button><div class="sum">${esc(heading)}</div>${roundLine}${sumup}${cashChange}${compare}<button type="button" class="save" data-pay-confirm>${esc(t('confirm'))}</button>`)
 }
 
 function doneView() {
@@ -623,6 +627,7 @@ function detailView() {
     <div class="hint">${esc(t('nr'))} ${o.seq} · ${esc(o.day)} ${zurichTime(o.createdAt)}${channelLabel(o) ? ` · ${esc(channelLabel(o))}` : ''}</div>
     <div class="hint">${esc(t('sumup'))}</div>
     <div class="sum">${money(o.total)}</div>
+    ${o.cashRounding ? `<div class="rounding">${esc(roundingText(o.cashRounding))}</div>` : ''}
     ${o.customer ? `<div>${esc(o.customer)}</div>` : ''}
     ${o.note ? `<div>${esc(t('notePrefix'))}: ${esc(o.note)}</div>` : ''}
     <div class="hint">${esc(t('pickup'))}: ${esc(t(o.pickup) || o.pickup)}</div>
@@ -663,6 +668,7 @@ function todayView() {
       <div class="stat"><span>${esc(t('vat'))} 8.1%</span><b>${money(vatSplit(paid)['0.081'] || 0)}</b></div>
       <div class="stat"><span>${esc(t('vat'))} 2.6%</span><b>${money(vatSplit(paid)['0.026'] || 0)}</b></div>
       <div class="stat"><span>${esc(t('discounts'))}</span><b>${money(paid.reduce((sum, order) => sum + (order.discountChf || 0), 0))}</b></div>
+      <div class="stat"><span>${esc(ROUNDING_LABEL)}</span><b>${money(paid.reduce((sum, order) => sum + (currentMethod(order) === 'cash' ? Number(order.cashRounding) || 0 : 0), 0))}</b></div>
     </div>
     ${rows}
     <div class="actions">
@@ -755,6 +761,7 @@ function shiftView() {
       ${bookStat(t('card'), money(totals.byMethod.card))}
       ${bookStat(t('twint'), money(totals.byMethod.twint))}
       ${bookStat(t('cash'), money(totals.byMethod.cash))}
+      ${bookStat(ROUNDING_LABEL, money(totals.rounding))}
       ${bookStat(`${t('vat')} 8.1%`, `${money(totals.vat['0.081'].net)} / ${money(totals.vat['0.081'].vat)}`)}
       ${bookStat(`${t('vat')} 2.6%`, `${money(totals.vat['0.026'].net)} / ${money(totals.vat['0.026'].vat)}`)}
     </div>
@@ -781,10 +788,12 @@ function receiptsView() {
   if (!state.sheetData) return `<div class="books"><h2>${esc(t('receipts'))}</h2><p>${esc(t('loading'))}</p></div>`
   const methods = ['', 'card', 'twint', 'cash'].map(method => `<button type="button" data-receipt-method="${method}" aria-pressed="${state.receiptMethod === method}">${esc(method ? t(method) : t('all'))}</button>`).join('')
   const services = ['', 'dine-in', 'takeout', 'delivery'].map(service => `<button type="button" data-receipt-service="${service}" aria-pressed="${state.receiptService === service}">${esc(service ? t(service === 'dine-in' ? 'dinein' : service) : t('all'))}</button>`).join('')
-  const open = receiptOrders().find(order => order.id === state.receiptId)
+  const openRaw = receiptOrders().find(order => order.id === state.receiptId)
+  const open = openRaw ? attachRounding([openRaw], state.orders)[0] : null
   const detail = open ? `<div class="detail-card">
       <button type="button" data-receipt-close>${esc(t('close'))}</button>
       <h2>${esc(t('nr'))} ${esc(open.seq)} · ${money(open.total)}</h2>
+      ${open.cashRounding ? `<p class="rounding">${esc(roundingText(open.cashRounding))}</p>` : ''}
       <p>${esc(channelLabel(open))} · ${esc(methodLabel(currentPay(open)))}</p>
       ${open.customer ? `<p>${esc(open.customer)}</p>` : ''}
       ${(open.lines || []).map(line => `<div class="pay-line"><div>${esc(line.name)} · × ${line.qty}</div><b>${money(line.chargedChf)}</b></div>`).join('')}
@@ -813,7 +822,7 @@ function reportsView() {
   const buttons = presets.map(([id, key]) => `<button type="button" data-preset="${id}" aria-pressed="${state.reportPreset === id}">${esc(t(key))}</button>`).join('')
   const custom = state.reportPreset === 'custom' ? `<div class="filters"><input data-report-from type="date" value="${esc(state.reportFrom)}" /><input data-report-to type="date" value="${esc(state.reportTo)}" /></div>` : ''
   const range = activeRange()
-  const summed = report(sheetToOrders(state.sheetData), range)
+  const summed = report(attachRounding(sheetToOrders(state.sheetData), state.orders), range)
   const hours = Object.entries(summed.hours).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([hour, total]) => `<div class="pay-line"><div>${esc(hour)}</div><b>${money(total)}</b></div>`).join('')
   return `<div class="books"><h2>${esc(t('reports'))}</h2>
     <div class="filters">${buttons}</div>
@@ -825,6 +834,7 @@ function reportsView() {
       ${bookStat(t('discounts'), money(summed.discounts))}
       ${bookStat(t('refunds'), money(summed.refunds))}
       ${bookStat(t('net'), money(summed.net))}
+      ${bookStat(ROUNDING_LABEL, money(summed.rounding))}
       ${bookStat(`${t('vat')} 8.1%`, `${money(summed.vat['0.081'].net)} / ${money(summed.vat['0.081'].vat)}`)}
       ${bookStat(`${t('vat')} 2.6%`, `${money(summed.vat['0.026'].net)} / ${money(summed.vat['0.026'].vat)}`)}
     </div>
@@ -1192,8 +1202,9 @@ function finishCharge() {
   if (!state.service) return
   const rows = pricedLines()
   const summary = payableSummary(rows)
-  const total = summary.charged
-  const tender = state.payMethod === 'cash' ? state.tender : total
+  const bill = amountDue(summary.charged, state.payMethod)
+  const total = bill.exact
+  const tender = state.payMethod === 'cash' ? state.tender : bill.due
   const day = zurichDay()
   const order = {
     id: crypto.randomUUID(),
@@ -1206,7 +1217,9 @@ function finishCharge() {
     paymentMethod: state.payMethod,
     service: state.service,
     tender,
-    changeDue: Math.round((tender - total) * 100) / 100,
+    cashPaid: bill.due,
+    cashRounding: bill.rounding,
+    changeDue: changeFrom(tender, bill.due),
     discountChf: summary.discount,
     vatChf: summary.vat,
     netChf: summary.net,
@@ -1289,13 +1302,14 @@ function applyStatus(status) {
   if (!order || !state.reason || (state.reason === 'other' && !state.reasonNote.trim())) return
   if (!ensureBoss(order, () => applyStatus(status))) return
   const snapshot = JSON.parse(JSON.stringify(order))
+  const paidBack = amountToRefund(order, currentMethod(order))
   order.status = status
   if (status === 'cancelled') order.cancelledAt = new Date().toISOString()
   const row = {
     at: new Date().toISOString(),
     oldMethod: currentMethod(order),
     newMethod: status,
-    amount: order.total,
+    amount: paidBack,
     reason: state.reason,
     note: state.reason === 'other' ? state.reasonNote.trim() : '',
     device: deviceLabel(),
@@ -1350,7 +1364,7 @@ function zurichClock(iso) {
 function downloadCsv() {
   const day = zurichDay()
   const rows = state.orders.filter(o => o.day === day)
-  const csv = ['order_id,order_no,created_at,date,time,type,customer,pickup_time,note,status,paid_at,cancelled_at,order_total_chf,line_no,section,item,size,qty,unit_price_chf,line_total_chf,service,discount_chf,charged_chf,vat_rate,vat_chf,net_chf']
+  const csv = ['order_id,order_no,created_at,date,time,type,customer,pickup_time,note,status,paid_at,cancelled_at,order_total_chf,line_no,section,item,size,qty,unit_price_chf,line_total_chf,service,discount_chf,charged_chf,vat_rate,vat_chf,net_chf,cash_paid_chf,cash_rounding_chf']
   for (const o of rows) {
     ;(o.lines || []).forEach((l, i) => {
       const qty = Number(l.qty) || 0
@@ -1383,6 +1397,8 @@ function downloadCsv() {
         l.vatRate || '',
         Number(l.vatChf || 0).toFixed(2),
         Number(l.netChf != null ? l.netChf : lineTotal).toFixed(2),
+        Number(o.cashPaid != null ? o.cashPaid : o.total).toFixed(2),
+        Number(o.cashRounding || 0).toFixed(2),
       ].map(csvEscape).join(','))
     })
   }
@@ -1598,13 +1614,14 @@ function exportReceipts() {
 }
 
 function exportReport() {
-  const summed = report(sheetToOrders(state.sheetData || {}), activeRange())
+  const summed = report(attachRounding(sheetToOrders(state.sheetData || {}), state.orders), activeRange())
   const rows = ['section,label,qty,amount_chf']
   rows.push(['total', 'orders', summed.orders, ''].join(','))
   rows.push(['total', 'gross', '', summed.gross.toFixed(2)].join(','))
   rows.push(['total', 'discounts', '', summed.discounts.toFixed(2)].join(','))
   rows.push(['total', 'refunds', '', summed.refunds.toFixed(2)].join(','))
   rows.push(['total', 'net', '', summed.net.toFixed(2)].join(','))
+  rows.push(['total', 'rounding', '', summed.rounding.toFixed(2)].join(','))
   for (const item of summed.items) rows.push(['item', item.name, item.qty, item.revenue.toFixed(2)].map(csvEscape).join(','))
   for (const day of summed.days) rows.push(['day', day.day, day.orders, day.net.toFixed(2)].join(','))
   downloadText(`hiraya-report-${activeRange().from}.csv`, rows.join('\n'))

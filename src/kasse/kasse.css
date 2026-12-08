@@ -124,6 +124,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .keys button.ghost { color: var(--saffron); font-size: 18px; }
 
 .shell {
+  width: 100%;
+  min-width: 0;
   height: var(--kasse-h, 100svh);
   max-height: var(--kasse-h, 100svh);
   display: grid;
@@ -138,6 +140,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   background: var(--ink);
   color: var(--linen);
   min-height: 48px;
+  min-width: 0;
 }
 .brand {
   display: flex;
@@ -210,7 +213,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   color: var(--ink);
 }
 
-.stage { min-height: 0; display: grid; overflow: hidden; background: var(--paper); position: relative; }
+.stage { min-height: 0; min-width: 0; width: 100%; display: grid; overflow: hidden; background: var(--paper); position: relative; }
 .stage.order {
   grid-template-rows: minmax(0, 1fr) auto auto;
 }
@@ -377,7 +380,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .pay-line b { font-size: 18px; }
 .pay-screen .pay-methods { flex-direction: row; gap: 10px; }
 .pay-screen .pay-methods.reasons { flex-direction: column; }
-.pay-screen .pay-methods button { flex: 1; min-height: 56px; font-size: 22px; }
+.pay-screen .pay-methods button { flex: 1; min-width: 0; min-height: 56px; font-size: 22px; }
 .qty button[data-line-off] { width: 48px; font-size: 14px; background: #3a312a; color: var(--linen); border: 2px solid var(--line); }
 .qty button[data-line-off][aria-pressed="true"] { background: var(--saffron); color: var(--ink); border-color: var(--saffron); }
 .item .meta { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -585,6 +588,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  max-width: 100%;
+  min-width: 0;
 }
 .list-view h2, .today h2, .detail h2 {
   font-family: var(--f-display);
@@ -608,7 +613,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   font-weight: 700;
   font-size: 18px;
 }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.stats { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
 .stat { flex-direction: column; align-items: flex-start; justify-content: center; }
 .stat span { font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); }
 .stat b { font-family: var(--f-display); font-size: 40px; font-weight: 400; line-height: 1; color: var(--ink); }
@@ -637,6 +642,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .pay-screen {
   height: 100%;
   min-height: 0;
+  min-width: 0;
+  width: 100%;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -652,6 +659,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   margin: 0;
 }
 .pay-screen .hint { font-size: 22px; color: var(--ink-soft); }
+.rounding { font-size: 22px; font-weight: 700; line-height: 1.2; color: var(--ink); }
 .pay-methods { display: flex; flex-direction: column; gap: 20px; justify-content: center; min-height: 0; }
 .pay-methods button {
   min-height: 84px;

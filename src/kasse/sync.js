@@ -190,6 +190,7 @@ export function toPayload(order) {
     payment_method: order.paymentMethod || '',
     tender_chf: round2(order.tender || order.total || 0),
     change_chf: round2(order.changeDue || 0),
+    cash_rounding_chf: round2(order.cashRounding || 0),
     paid_at: order.paidAt || '',
     cancelled_at: order.cancelledAt || '',
     lang: order.lang || '',

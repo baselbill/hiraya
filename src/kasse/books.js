@@ -59,6 +59,29 @@ export function currentPay(order) {
   return order?.paymentMethod || order?.payment_method || ''
 }
 
+function cashInDrawer(order) {
+  if (order?.cashPaid != null && order.cashPaid !== '') return round2(order.cashPaid)
+  return round2(order?.total || 0)
+}
+
+function roundingOf(order) {
+  if (order?.cashRounding == null || order.cashRounding === '') return 0
+  return round2(order.cashRounding)
+}
+
+export function attachRounding(sheetOrders, localOrders) {
+  const local = new Map()
+  for (const order of localOrders || []) {
+    if (order?.cashRounding == null || order.cashRounding === '') continue
+    local.set(order.id, order)
+  }
+  return (sheetOrders || []).map(order => {
+    const saved = local.get(order.id)
+    if (!saved) return order
+    return { ...order, cashPaid: saved.cashPaid, cashRounding: saved.cashRounding }
+  })
+}
+
 function methodAtVoid(order) {
   const row = (order.corrections || []).find(item => {
     const next = item.newMethod || item.new_method
@@ -88,8 +111,10 @@ export function summarize(orders, moves = [], starting = 0) {
     if (byMethod[method] != null) byMethod[method] = round2(byMethod[method] + Number(order.total || 0))
     if (byService[order.service] != null) byService[order.service] = round2(byService[order.service] + Number(order.total || 0))
   }
-  const cashSales = round2(paid.filter(order => currentPay(order) === 'cash').reduce((sum, order) => sum + Number(order.total || 0), 0))
-  const cashRefunds = round2(refunded.filter(order => methodAtVoid(order) === 'cash').reduce((sum, order) => sum + Number(order.total || 0), 0))
+  const cashPaidOrders = paid.filter(order => currentPay(order) === 'cash')
+  const cashSales = round2(cashPaidOrders.reduce((sum, order) => sum + cashInDrawer(order), 0))
+  const cashRefunds = round2(refunded.filter(order => methodAtVoid(order) === 'cash').reduce((sum, order) => sum + cashInDrawer(order), 0))
+  const rounding = round2(cashPaidOrders.reduce((sum, order) => sum + roundingOf(order), 0))
   const cashIn = round2((moves || []).filter(move => move.direction === 'in').reduce((sum, move) => sum + Number(move.amount || 0), 0))
   const cashOut = round2((moves || []).filter(move => move.direction === 'out').reduce((sum, move) => sum + Number(move.amount || 0), 0))
   const vat = { '0.081': { net: 0, vat: 0 }, '0.026': { net: 0, vat: 0 } }
@@ -118,6 +143,7 @@ export function summarize(orders, moves = [], starting = 0) {
     byService,
     cashSales,
     cashRefunds,
+    rounding,
     cashIn,
     cashOut,
     expected: expectedCash({ starting, cashSales, cashRefunds, cashIn, cashOut }),
