@@ -290,43 +290,31 @@ function noteSection(index) {
 let booted = false;
 let turning = false;
 let turnToken = 0;
-let flipOK;
 
-// +1 turns the sheet away to the left (next, including last → first).
-// -1 brings the previous sheet back to the right.
+// +1 is the next page, including the wrap from the last page to the first.
+// -1 is the previous page.
 function turnDirection(from, to, n) {
   const d = (to - from + n) % n;
   if (d === 0) return 0;
   return d <= n / 2 ? 1 : -1;
 }
 
-function supportsPageFlip() {
-  if (!window.CSS || !CSS.supports || !CSS.supports('transform-style', 'preserve-3d')) return false;
-  const probe = document.createElement('div');
-  probe.style.cssText = 'position:absolute;left:0;top:0;width:8px;height:8px;transform:rotateY(-50deg);opacity:0;pointer-events:none';
-  document.body.appendChild(probe);
-  const matrix = getComputedStyle(probe).transform || '';
-  probe.remove();
-  return matrix.startsWith('matrix3d');
-}
-
-function pageTurnMode() {
-  if (flipOK === undefined) flipOK = supportsPageFlip();
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 'fade';
-  return flipOK ? 'flip' : 'slide';
+function motionMode() {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'fade' : 'slide';
 }
 
 function settleSlides(ss) {
   ss.forEach((s, k) => {
-    s.classList.remove('turn-forward', 'turn-back', 'turn-under');
+    s.classList.remove('slide-out', 'slide-in', 'dir-next', 'dir-prev');
     s.classList.toggle('on', k === cur);
   });
 }
 
-function holdTurn(done, ms) {
+function holdSlide(done, ms) {
   turning = true;
   const token = ++turnToken;
   let closed = false;
+  let pending = 2;
   const close = () => {
     if (closed || token !== turnToken) return;
     closed = true;
@@ -337,10 +325,10 @@ function holdTurn(done, ms) {
   };
   const onEnd = (ev) => {
     if (ev.pseudoElement) return;
-    const name = ev.animationName || '';
-    if (!name.startsWith('page-')) return;
+    if (!String(ev.animationName || '').startsWith('slide-')) return;
     if (!ev.target.classList || !ev.target.classList.contains('slide')) return;
-    close();
+    pending -= 1;
+    if (pending <= 0) close();
   };
   document.addEventListener('animationend', onEnd);
   const timer = setTimeout(close, ms);
@@ -362,33 +350,28 @@ function show(i, guest) {
     s.querySelector('i').style.transform = k < cur ? 'scaleX(1)' : 'scaleX(0)';
   });
   // Swipes and the auto-advance both start the 11s clock over, so a guest
-  // turn is not followed at once by another flip.
+  // slide is not followed at once by another one.
   t0 = performance.now();
 
-  const mode = pageTurnMode();
+  const mode = motionMode();
   document.documentElement.dataset.turn = mode;
   const animate = booted && dir !== 0 && mode !== 'fade';
   if (!animate) {
     if (booted && mode === 'fade') void document.body.offsetWidth;
     settleSlides(ss);
-    if (booted && mode === 'fade') holdTurn(() => {}, 360);
+    if (booted && mode === 'fade') holdSlide(() => {}, 360);
     booted = true;
     return;
   }
 
   const outgoing = ss[from];
   const incoming = ss[next];
-  if (dir > 0) {
-    incoming.classList.add('on');
-    outgoing.classList.remove('on');
-    outgoing.classList.add('turn-forward');
-  } else {
-    outgoing.classList.remove('on');
-    outgoing.classList.add('turn-under');
-    incoming.classList.add('on', 'turn-back');
-  }
+  const dirClass = dir > 0 ? 'dir-next' : 'dir-prev';
+  outgoing.classList.remove('on');
+  outgoing.classList.add('slide-out', dirClass);
+  incoming.classList.add('slide-in', dirClass);
   booted = true;
-  holdTurn(() => settleSlides(ss), 900);
+  holdSlide(() => settleSlides(ss), 700);
 }
 
 function tick() {
