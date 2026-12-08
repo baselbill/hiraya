@@ -16,11 +16,13 @@ var MENU = {"Dynamite Roll":[11,22],"Swish Roll":[11,22],"Tuna Blast":[11,22],"H
 var ORDER_HEADERS = [
   'order_id', 'order_no', 'created_at', 'date', 'time', 'type', 'customer',
   'pickup_time', 'note', 'item_count', 'total_chf', 'status', 'paid_at',
-  'cancelled_at', 'lang', 'device', 'payment_method'
+  'cancelled_at', 'lang', 'device', 'payment_method',
+  'service', 'discount_chf', 'vat_chf', 'net_chf'
 ];
 var LINE_HEADERS = [
   'order_id', 'order_no', 'date', 'line_no', 'section', 'item', 'size',
-  'qty', 'unit_price_chf', 'line_total_chf'
+  'qty', 'unit_price_chf', 'line_total_chf', 'order_type', 'vat_rate',
+  'vat_chf', 'net_chf', 'discount_chf', 'charged_chf'
 ];
 var PAYMENT_HEADERS = [
   'payment_id', 'order_id', 'created_at', 'date', 'method', 'amount_chf',
@@ -30,6 +32,9 @@ var CORRECTION_HEADERS = [
   'correction_id', 'order_id', 'created_at', 'date', 'old_method', 'new_method',
   'amount_chf', 'reason', 'note', 'device'
 ];
+var DISCOUNT_HEADERS = [
+  'order_id', 'name', 'percent', 'amount_chf', 'scope', 'line_id'
+];
 
 function setup() {
   var ss = ss_();
@@ -37,10 +42,12 @@ function setup() {
   var lines = ensureSheet_(ss, 'Order lines', LINE_HEADERS);
   var payments = ensureSheet_(ss, 'Payments', PAYMENT_HEADERS);
   var corrections = ensureSheet_(ss, 'Corrections', CORRECTION_HEADERS);
+  var discounts = ensureSheet_(ss, 'Discounts', DISCOUNT_HEADERS);
   orders.setFrozenRows(1);
   lines.setFrozenRows(1);
   payments.setFrozenRows(1);
   corrections.setFrozenRows(1);
+  discounts.setFrozenRows(1);
   var summary = ss.getSheetByName('Summary') || ss.insertSheet('Summary');
   summary.clear();
   summary.getRange('A1').setValue('Per day');
@@ -123,6 +130,9 @@ function validateOrder_(order) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(order.date || ''))) return 'bad date';
   if (String(order.time || '').length > 16) return 'bad time';
   if (order.type !== 'walk-in' && order.type !== 'phone') return 'bad type';
+  var rated = order.service === 'dine-in' || order.service === 'takeout' || order.service === 'delivery';
+  if (order.service && !rated) return 'bad service';
+  var expectedRate = order.service === 'dine-in' ? 0.081 : rated ? 0.026 : 0;
   if (['open', 'paid', 'cancelled', 'refunded'].indexOf(order.status) === -1) return 'bad status';
   if (order.payment_method && ['card', 'twint', 'cash'].indexOf(order.payment_method) === -1) return 'bad method';
   if (order.lang && order.lang !== 'en' && order.lang !== 'de') return 'bad lang';
@@ -132,7 +142,17 @@ function validateOrder_(order) {
   if (String(order.device || '').length > 40) return 'device too long';
   if (!Array.isArray(order.lines) || order.lines.length > 100) return 'bad lines';
   if (order.lines.length !== Number(order.item_count)) return 'item_count mismatch';
+  if (order.discounts != null) {
+    if (!Array.isArray(order.discounts) || order.discounts.length > 100) return 'bad discounts';
+    for (var d = 0; d < order.discounts.length; d++) {
+      var disc = order.discounts[d];
+      if (!disc || (disc.percent !== 10 && disc.percent !== 15)) return 'bad discount';
+      if (disc.scope !== 'order' && disc.scope !== 'line') return 'bad discount';
+      if (String(disc.name || '').length > 40) return 'bad discount';
+    }
+  }
   var sum = 0;
+  var discountSum = 0;
   for (var i = 0; i < order.lines.length; i++) {
     var line = order.lines[i];
     var qty = Number(line.qty);
@@ -142,13 +162,29 @@ function validateOrder_(order) {
     if (!allowed) return 'unknown item';
     if (!Number.isFinite(qty) || qty < 1 || qty > 999 || Math.round(qty) !== qty) return 'bad qty';
     if (!Number.isFinite(unit) || !allowed.some(function (price) { return Math.abs(price - unit) < 0.02; })) return 'price mismatch';
-    if (!Number.isFinite(lineTotal) || Math.abs(lineTotal - round2_(unit * qty)) > 0.02) return 'bad line total';
+    var menuLine = round2_(unit * qty);
+    var discount = line.discount_chf == null || line.discount_chf === '' ? 0 : Number(line.discount_chf);
+    var charged = line.charged_chf == null || line.charged_chf === '' ? lineTotal : Number(line.charged_chf);
+    if (!Number.isFinite(discount) || discount < -0.02 || discount > menuLine + 0.05) return 'bad discount';
+    if (!Number.isFinite(charged) || Math.abs(round2_(menuLine - discount) - round2_(charged)) > 0.05) return 'bad discount';
+    if (line.charged_chf == null || line.charged_chf === '') {
+      if (!Number.isFinite(lineTotal) || Math.abs(lineTotal - menuLine) > 0.02) return 'bad line total';
+    }
+    if (rated) {
+      if (Math.abs(Number(line.vat_rate) - expectedRate) > 0.0001) return 'bad vat rate';
+      var net = round2_(charged / (1 + expectedRate));
+      var vat = round2_(charged - net);
+      if (Math.abs(Number(line.net_chf) - net) > 0.03) return 'bad net';
+      if (Math.abs(Number(line.vat_chf) - vat) > 0.03) return 'bad vat';
+    }
     if (!line.item || String(line.item).length > 160) return 'bad item';
-    sum += lineTotal;
+    sum += charged;
+    discountSum += discount;
   }
   var total = Number(order.total_chf);
   if (!Number.isFinite(total) || total < 0 || total > TOTAL_CAP) return 'bad total';
   if (Math.abs(round2_(sum) - round2_(total)) > 0.05) return 'total mismatch';
+  if (order.discount_chf != null && order.discount_chf !== '' && Math.abs(round2_(order.discount_chf) - round2_(discountSum)) > 0.08) return 'bad discount';
   return '';
 }
 
@@ -162,7 +198,8 @@ function writeOrder_(order) {
     String(order.pickup_time || ''), String(order.note || ''), order.lines.length,
     round2_(order.total_chf), order.status, String(order.paid_at || ''),
     String(order.cancelled_at || ''), String(order.lang || ''), String(order.device || ''),
-    String(order.payment_method || '')
+    String(order.payment_method || ''), String(order.service || ''),
+    round2_(order.discount_chf || 0), round2_(order.vat_chf || 0), round2_(order.net_chf || 0)
   ];
   var found = findRow_(orders, String(order.order_id));
   if (found) orders.getRange(found, 1, 1, row.length).setValues([row]);
@@ -176,10 +213,28 @@ function writeOrder_(order) {
     return [
       String(order.order_id), String(order.order_no || ''), String(order.date), index + 1,
       String(line.section || ''), String(line.item), String(line.size || ''),
-      Number(line.qty), round2_(line.unit_price_chf), round2_(line.line_total_chf)
+      Number(line.qty), round2_(line.unit_price_chf), round2_(line.line_total_chf),
+      String(line.order_type || order.service || ''), Number(line.vat_rate || 0),
+      round2_(line.vat_chf || 0), round2_(line.net_chf || 0), round2_(line.discount_chf || 0),
+      round2_(line.charged_chf == null || line.charged_chf === '' ? line.line_total_chf : line.charged_chf)
     ];
   });
   lines.getRange(lines.getLastRow() + 1, 1, lineRows.length, lineRows[0].length).setValues(lineRows);
+  writeDiscounts_(ss, order);
+}
+
+function writeDiscounts_(ss, order) {
+  var list = Array.isArray(order.discounts) ? order.discounts : [];
+  if (!list.length) return;
+  var sheet = ensureSheet_(ss, 'Discounts', DISCOUNT_HEADERS);
+  if (findRow_(sheet, String(order.order_id))) return;
+  var rows = list.map(function (disc) {
+    return [
+      String(order.order_id), String(disc.name || ''), Number(disc.percent || 0),
+      round2_(disc.amount_chf || 0), String(disc.scope || ''), String(disc.line_id || '')
+    ];
+  });
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
 }
 
 function appendPayment_(order) {

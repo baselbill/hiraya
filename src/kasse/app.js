@@ -12,6 +12,8 @@ const UI = {
     title: 'Till', pinWrong: 'Wrong passcode', pinShort: 'Use more than 4 digits', pinLocked: 'Locked for 15 minutes', pinOffline: 'Till is offline', preview: 'Preview · no SumUp',
     till: 'Till', open: 'Open', today: 'Today', lock: 'Lock',
     walkin: 'Walk-in', phone: 'Phone', asap: 'ASAP',
+    dinein: 'Dine in', takeout: 'Takeout', delivery: 'Delivery',
+    vat: 'VAT', discounts: 'Discounts', search: 'Search dishes', fav: 'Favourite',
     '+15': '+15 min', '+30': '+30 min', '+45': '+45 min',
     customer: 'Name or phone', note: 'Note', empty: 'Nothing selected yet.',
     cart: 'List', menu: 'Menu', save: 'Charge', openOrders: 'Open orders',
@@ -31,6 +33,8 @@ const UI = {
     title: 'Kasse', pinWrong: 'Falscher Code', pinShort: 'Mehr als 4 Ziffern', pinLocked: '15 Minuten gesperrt', pinOffline: 'Kasse ist offline', preview: 'Vorschau · kein SumUp',
     till: 'Kasse', open: 'Offen', today: 'Heute', lock: 'Sperren',
     walkin: 'Vor Ort', phone: 'Telefon', asap: 'Sofort',
+    dinein: 'Hier essen', takeout: 'Mitnehmen', delivery: 'Lieferung',
+    vat: 'MwSt', discounts: 'Rabatte', search: 'Gerichte suchen', fav: 'Favorit',
     '+15': '+15 Min', '+30': '+30 Min', '+45': '+45 Min',
     customer: 'Name oder Telefon', note: 'Notiz', empty: 'Noch nichts gewählt.',
     cart: 'Liste', menu: 'Karte', save: 'Kassieren', openOrders: 'Offene Bestellungen',
@@ -69,6 +73,9 @@ const state = {
   view: 'order',
   cartOpen: true,
   type: 'walkin',
+  service: '',
+  query: '',
+  orderDiscount: null,
   customer: '',
   pickup: 'asap',
   note: '',
@@ -154,6 +161,88 @@ function totalOf(lines) {
   return lines.reduce((sum, l) => sum + l.unit * l.qty, 0)
 }
 
+const PRESETS = [{ name: '10%', percent: 10 }, { name: '15%', percent: 15 }]
+const FAV_KEY = 'hiraya-kasse-favs'
+
+function vatRate(service) {
+  if (service === 'dine-in') return 0.081
+  if (service === 'takeout' || service === 'delivery') return 0.026
+  return 0
+}
+
+function rateLabel(rate) {
+  if (Math.abs(rate - 0.081) < 0.0001) return '8.1%'
+  if (Math.abs(rate - 0.026) < 0.0001) return '2.6%'
+  return ''
+}
+
+function round2(n) {
+  return Math.round(Number(n) * 100) / 100
+}
+
+function favSet() {
+  try { return new Set(JSON.parse(localStorage.getItem(FAV_KEY) || '[]')) } catch { return new Set() }
+}
+
+function visibleItems(section) {
+  const q = state.query.trim().toLowerCase()
+  const favs = favSet()
+  let items = q ? catalog.flatMap(group => group.items || []) : (section?.items || [])
+  if (q) items = items.filter(item => [item.name, item.descDe, item.descEn, item.key].join(' ').toLowerCase().includes(q))
+  return [...items].sort((a, b) => {
+    const af = favs.has(a.key) ? 0 : 1
+    const bf = favs.has(b.key) ? 0 : 1
+    if (af !== bf) return af - bf
+    return Number(b.pick) - Number(a.pick)
+  })
+}
+
+function pricedLines() {
+  const rate = vatRate(state.service)
+  const orderPct = state.orderDiscount?.percent || 0
+  return state.lines.map(line => {
+    const menu = round2(line.unit * line.qty)
+    const linePct = line.discount?.percent || 0
+    const charged = round2(menu * (1 - linePct / 100) * (1 - orderPct / 100))
+    const net = rate ? round2(charged / (1 + rate)) : charged
+    const vat = round2(charged - net)
+    return { line, menu, charged, discount: round2(menu - charged), net, vat, rate }
+  })
+}
+
+function payableSummary(rows = pricedLines()) {
+  return rows.reduce((sum, row) => ({
+    charged: round2(sum.charged + row.charged),
+    discount: round2(sum.discount + row.discount),
+    vat: round2(sum.vat + row.vat),
+    net: round2(sum.net + row.net),
+    rate: row.rate,
+  }), { charged: 0, discount: 0, vat: 0, net: 0, rate: vatRate(state.service) })
+}
+
+function discountRecords(rows) {
+  const records = []
+  if (state.orderDiscount) {
+    const amount = round2(rows.reduce((sum, row) => {
+      const linePct = row.line.discount?.percent || 0
+      const afterLine = row.menu * (1 - linePct / 100)
+      return sum + (afterLine - row.charged)
+    }, 0))
+    records.push({ name: state.orderDiscount.name, percent: state.orderDiscount.percent, amountChf: amount, scope: 'order' })
+  }
+  for (const row of rows) {
+    if (!row.line.discount) continue
+    records.push({
+      name: row.line.discount.name,
+      percent: row.line.discount.percent,
+      amountChf: round2(row.menu * row.line.discount.percent / 100),
+      scope: 'line',
+      lineId: row.line.id,
+    })
+  }
+  return records
+}
+
 function todayOrders() {
   const day = zurichDay()
   return state.orders.filter(o => o.day === day && o.status !== 'cancelled')
@@ -208,10 +297,10 @@ function shell() {
 
 function orderView(wide) {
   const section = catalog.find(s => s.id === state.section) || catalog[0]
-  const cards = (section?.items || []).map(itemCard).join('')
+  const cards = visibleItems(section).map(itemCard).join('')
   const tabs = catalog.map(s => `<button type="button" data-section="${esc(s.id)}" aria-pressed="${s.id === section?.id}">${esc(sectionLabel(s))}</button>`).join('')
   const collapsed = !wide && !state.cartOpen
-  return `<div class="items">${cards || `<p>${esc(t('noItems'))}</p>`}</div>
+  return `<div class="items"><label class="search"><input data-search placeholder="${esc(t('search'))}" value="${esc(state.query)}" /></label>${cards || `<p>${esc(t('noItems'))}</p>`}</div>
     <nav class="tabs" aria-label="${esc(t('till'))}">${tabs}</nav>
     <aside class="ticket ${collapsed ? 'collapsed' : ''}">${ticketInner(wide)}</aside>`
 }
@@ -230,8 +319,9 @@ function itemCard(item) {
     return `<button type="button" class="chip" data-size="${esc(item.key)}" data-size-id="${s.id}">${esc(label ? label + ' ' : '')}${money(s.price)}</button>`
   }).join('')
   const mainLabel = shownSize(item, first)
-  return `<article class="item ${item.pick ? 'pick' : ''}" data-item="${esc(item.key)}">
-    <div class="nm">${esc(item.name)}</div>
+  const fav = favSet().has(item.key)
+  return `<article class="item ${item.pick ? 'pick' : ''} ${fav ? 'fav' : ''}" data-item="${esc(item.key)}">
+    <div class="nm"><span>${esc(item.name)}</span><button type="button" class="star" data-fav="${esc(item.key)}" aria-pressed="${fav}" aria-label="${esc(t('fav'))}">★</button></div>
     ${badges ? `<div class="meta">${badges}</div>` : ''}
     ${desc ? `<div class="desc">${esc(desc)}</div>` : ''}
     ${note ? `<div class="note">${esc(note)}</div>` : ''}
@@ -243,18 +333,30 @@ function itemCard(item) {
 }
 
 function ticketInner(wide) {
-  const lines = state.lines.map(l => `<div class="line">
-    <div><div class="who">${esc(l.name)}</div><div class="sz">${esc(lineSize(l) ? lineSize(l) + ' · ' : '')}${money(l.unit)}</div></div>
+  const rows = pricedLines()
+  const lines = rows.map(row => {
+    const off = [row.line.discount?.name, state.orderDiscount?.name].filter(Boolean).join(' · ')
+    return `<div class="line">
+    <div><div class="who">${esc(row.line.name)}</div><div class="sz">${esc(lineSize(row.line) ? lineSize(row.line) + ' · ' : '')}${money(row.line.unit)}${off ? ` · ${esc(off)}` : ''}</div></div>
     <div class="qty">
-      <button type="button" data-qty="${esc(l.id)}" data-dir="-1" aria-label="${esc(t('less'))}">−</button>
-      <span>${l.qty}</span>
-      <button type="button" data-qty="${esc(l.id)}" data-dir="1" aria-label="${esc(t('more'))}">+</button>
+      <button type="button" data-line-off="${esc(row.line.id)}" data-percent="10" aria-pressed="${row.line.discount?.percent === 10}">10%</button>
+      <button type="button" data-line-off="${esc(row.line.id)}" data-percent="15" aria-pressed="${row.line.discount?.percent === 15}">15%</button>
+      <button type="button" data-qty="${esc(row.line.id)}" data-dir="-1" aria-label="${esc(t('less'))}">−</button>
+      <span>${row.line.qty}</span>
+      <button type="button" data-qty="${esc(row.line.id)}" data-dir="1" aria-label="${esc(t('more'))}">+</button>
     </div>
-  </div>`).join('')
+  </div>`
+  }).join('')
   const modes = [['walkin', 'walkin'], ['phone', 'phone']]
     .map(([id, key]) => `<button type="button" data-type="${id}" aria-pressed="${state.type === id}">${esc(t(key))}</button>`).join('')
+  const services = [['dine-in', 'dinein'], ['takeout', 'takeout'], ['delivery', 'delivery']]
+    .map(([id, key]) => `<button type="button" data-service="${id}" aria-pressed="${state.service === id}">${esc(t(key))}</button>`).join('')
+  const presets = PRESETS.map(preset => `<button type="button" data-order-off="${preset.percent}" aria-pressed="${state.orderDiscount?.percent === preset.percent}">${esc(preset.name)}</button>`).join('')
   const when = PICKUP.map(id => `<button type="button" data-pickup="${id}" aria-pressed="${state.pickup === id}">${esc(t(id))}</button>`).join('')
-  return `<header><div class="modes">${modes}</div></header>
+  const priced = payableSummary(rows)
+  const vatLine = state.service ? `<div class="vat-line">${esc(t('vat'))} ${rateLabel(priced.rate)} · ${money(priced.vat)}</div>` : ''
+  const offLine = priced.discount > 0 ? `<div class="vat-line">${esc(t('discounts'))} ${money(priced.discount)}</div>` : ''
+  return `<header><div class="modes">${modes}</div><div class="modes service">${services}</div><div class="modes presets">${presets}</div></header>
     <div class="lines">${lines || `<div class="empty">${esc(t('empty'))}</div>`}</div>
     <div class="fields">
       <div class="when">${when}</div>
@@ -263,8 +365,8 @@ function ticketInner(wide) {
     </div>
     <div class="foot">
       ${wide ? '' : `<button type="button" class="wide-btn ghost" data-cart style="background:#faf3e2;color:#1a1410">${state.cartOpen ? esc(t('menu')) : esc(t('cart'))}</button>`}
-      <div class="total">${money(totalOf(state.lines))}</div>
-      <button type="button" class="save" data-save ${state.lines.length ? '' : 'disabled'}>${esc(t('save'))}</button>
+      <div><div class="total">${money(priced.charged)}</div>${vatLine}${offLine}</div>
+      <button type="button" class="save" data-save ${state.lines.length && state.service ? '' : 'disabled'}>${esc(t('save'))}</button>
     </div>`
 }
 
@@ -306,13 +408,13 @@ function payScreen(inner) {
 }
 
 function chargeView() {
-  const total = money(totalOf(state.lines))
+  const total = money(payableSummary().charged)
   const buttons = METHODS.map(method => `<button type="button" class="pay-${method}" data-pay="${method}">${esc(t(method))}</button>`).join('')
   return payScreen(`<div class="hint">${esc(t('save'))}</div><div class="sum">${total}</div><div class="pay-methods">${buttons}</div>`)
 }
 
 function cashView() {
-  const total = totalOf(state.lines)
+  const total = payableSummary().charged
   const notes = cashNotes(total).map(note => `<button type="button" data-cash="${note}" aria-pressed="${state.tender === note}">${money(note)}</button>`).join('')
   const change = state.tender ? Math.round((state.tender - total) * 100) / 100 : null
   const changeText = change == null ? '' : change <= 0 ? t('noChange') : `${t('changeDue')} ${money(change)}`
@@ -322,7 +424,7 @@ function cashView() {
 function payConfirmView() {
   const correcting = state.reasonFor === 'change'
   const order = state.orders.find(item => item.id === state.openId)
-  const total = correcting ? order?.total || 0 : totalOf(state.lines)
+  const total = correcting ? order?.total || 0 : payableSummary().charged
   const heading = `${methodLabel(state.payMethod).toUpperCase()}, ${money(total)}`
   const sumup = !correcting && state.payMethod === 'card' ? `<div class="hint">${esc(t('sumupEnter'))} ${money(total)} ${esc(t('sumupNow'))}</div>` : ''
   const cashChange = !correcting && state.payMethod === 'cash' ? `<div class="hint">${state.tender - total > 0 ? `${esc(t('changeDue'))} ${money(state.tender - total)}` : esc(t('noChange'))}</div>` : ''
@@ -365,10 +467,10 @@ function openView() {
 function detailView() {
   const o = state.orders.find(x => x.id === state.openId)
   if (!o) return `<div class="detail"><p>${esc(t('notFound'))}</p></div>`
-  const lines = o.lines.map(l => `<div class="line"><div><div class="who">${esc(l.name)}</div><div class="sz">${esc(lineSize(l) ? lineSize(l) + ' × ' : '× ')}${l.qty}</div></div><strong>${money(l.unit * l.qty)}</strong></div>`).join('')
+  const lines = o.lines.map(l => `<div class="line"><div><div class="who">${esc(l.name)}</div><div class="sz">${esc(lineSize(l) ? lineSize(l) + ' × ' : '× ')}${l.qty}${l.discount ? ` · ${esc(l.discount.name)}` : ''}</div></div><strong>${money(l.chargedChf != null ? l.chargedChf : l.unit * l.qty)}</strong></div>`).join('')
   return `<div class="detail">
     <button type="button" class="wide-btn ghost" data-view="open">${esc(t('back'))}</button>
-    <div class="hint">${esc(t('nr'))} ${o.seq} · ${esc(o.day)} ${zurichTime(o.createdAt)} · ${o.type === 'phone' ? esc(t('phone')) : esc(t('walkin'))}</div>
+    <div class="hint">${esc(t('nr'))} ${o.seq} · ${esc(o.day)} ${zurichTime(o.createdAt)} · ${o.type === 'phone' ? esc(t('phone')) : esc(t('walkin'))}${o.service ? ` · ${esc(t(o.service === 'dine-in' ? 'dinein' : o.service))}` : ''}</div>
     <div class="hint">${esc(t('sumup'))}</div>
     <div class="sum">${money(o.total)}</div>
     ${o.customer ? `<div>${esc(o.customer)}</div>` : ''}
@@ -408,6 +510,9 @@ function todayView() {
       <div class="stat"><span>${esc(t('card'))}</span><b>${money(byMethod.card)}</b></div>
       <div class="stat"><span>${esc(t('twint'))}</span><b>${money(byMethod.twint)}</b></div>
       <div class="stat"><span>${esc(t('cash'))}</span><b>${money(byMethod.cash)}</b></div>
+      <div class="stat"><span>${esc(t('vat'))} 8.1%</span><b>${money(vatSplit(paid)['0.081'] || 0)}</b></div>
+      <div class="stat"><span>${esc(t('vat'))} 2.6%</span><b>${money(vatSplit(paid)['0.026'] || 0)}</b></div>
+      <div class="stat"><span>${esc(t('discounts'))}</span><b>${money(paid.reduce((sum, order) => sum + (order.discountChf || 0), 0))}</b></div>
     </div>
     ${rows}
     <div class="actions">
@@ -474,7 +579,39 @@ function bind() {
     if (item && size) addLine(item, size)
   }))
   app.querySelectorAll('[data-qty]').forEach(btn => btn.addEventListener('click', () => changeQty(btn.dataset.qty, Number(btn.dataset.dir))))
-  app.querySelectorAll('[data-type]').forEach(btn => btn.addEventListener('click', () => { state.type = btn.dataset.type; render() }))
+  app.querySelectorAll('[data-type]').forEach(btn => btn.addEventListener('click', () => {
+    state.type = btn.dataset.type
+    if (state.type === 'phone' && !state.service) state.service = 'takeout'
+    render()
+  }))
+  app.querySelectorAll('[data-service]').forEach(btn => btn.addEventListener('click', () => { state.service = btn.dataset.service; render() }))
+  app.querySelectorAll('[data-order-off]').forEach(btn => btn.addEventListener('click', () => {
+    const percent = Number(btn.dataset.orderOff)
+    state.orderDiscount = state.orderDiscount?.percent === percent ? null : PRESETS.find(preset => preset.percent === percent)
+    render()
+  }))
+  app.querySelectorAll('[data-line-off]').forEach(btn => btn.addEventListener('click', () => {
+    const line = state.lines.find(item => item.id === btn.dataset.lineOff)
+    if (!line) return
+    const percent = Number(btn.dataset.percent)
+    line.discount = line.discount?.percent === percent ? null : PRESETS.find(preset => preset.percent === percent)
+    render()
+  }))
+  app.querySelectorAll('[data-fav]').forEach(btn => btn.addEventListener('click', (e) => {
+    e.stopPropagation()
+    const favs = favSet()
+    if (favs.has(btn.dataset.fav)) favs.delete(btn.dataset.fav)
+    else favs.add(btn.dataset.fav)
+    localStorage.setItem(FAV_KEY, JSON.stringify([...favs]))
+    render()
+  }))
+  app.querySelector('[data-search]')?.addEventListener('input', (e) => {
+    state.query = e.target.value
+    const pos = e.target.selectionStart
+    render()
+    const input = app.querySelector('[data-search]')
+    if (input) { input.focus(); input.setSelectionRange(pos, pos) }
+  })
   app.querySelectorAll('[data-pickup]').forEach(btn => btn.addEventListener('click', () => { state.pickup = btn.dataset.pickup; render() }))
   app.querySelector('[data-customer]')?.addEventListener('input', (e) => { state.customer = e.target.value })
   app.querySelector('[data-note]')?.addEventListener('input', (e) => { state.note = e.target.value })
@@ -616,7 +753,7 @@ function changeQty(id, dir) {
 }
 
 function beginCharge() {
-  if (!state.lines.length) return
+  if (!state.lines.length || !state.service) return
   state.payMethod = ''
   state.tender = 0
   state.reason = ''
@@ -626,8 +763,23 @@ function beginCharge() {
   render()
 }
 
+function vatSplit(orders) {
+  const split = {}
+  for (const order of orders) {
+    for (const line of order.lines || []) {
+      if (line.vatRate == null) continue
+      const key = Math.abs(line.vatRate - 0.081) < 0.0001 ? '0.081' : '0.026'
+      split[key] = round2((split[key] || 0) + (line.vatChf || 0))
+    }
+  }
+  return split
+}
+
 function finishCharge() {
-  const total = totalOf(state.lines)
+  if (!state.service) return
+  const rows = pricedLines()
+  const summary = payableSummary(rows)
+  const total = summary.charged
   const tender = state.payMethod === 'cash' ? state.tender : total
   const day = zurichDay()
   const order = {
@@ -639,13 +791,27 @@ function finishCharge() {
     type: state.type,
     status: 'paid',
     paymentMethod: state.payMethod,
+    service: state.service,
     tender,
     changeDue: Math.round((tender - total) * 100) / 100,
+    discountChf: summary.discount,
+    vatChf: summary.vat,
+    netChf: summary.net,
+    discounts: discountRecords(rows),
     corrections: [],
     customer: state.customer.trim(),
     pickup: state.pickup,
     note: state.note.trim(),
-    lines: state.lines.map(l => ({ ...l })),
+    lines: rows.map(row => ({
+      ...row.line,
+      orderType: state.service,
+      vatRate: row.rate,
+      vatChf: row.vat,
+      netChf: row.net,
+      discountChf: row.discount,
+      chargedChf: row.charged,
+      menuChf: row.menu,
+    })),
     total,
     lang: state.lang,
     device: deviceLabel(),
@@ -658,6 +824,8 @@ function finishCharge() {
   state.customer = ''
   state.note = ''
   state.pickup = 'asap'
+  state.orderDiscount = null
+  state.service = state.type === 'phone' ? 'takeout' : ''
   state.openId = order.id
   state.wrongUntil = Date.now() + 30000
   state.view = 'done'
@@ -761,7 +929,7 @@ function zurichClock(iso) {
 function downloadCsv() {
   const day = zurichDay()
   const rows = state.orders.filter(o => o.day === day)
-  const csv = ['order_id,order_no,created_at,date,time,type,customer,pickup_time,note,status,paid_at,cancelled_at,order_total_chf,line_no,section,item,size,qty,unit_price_chf,line_total_chf']
+  const csv = ['order_id,order_no,created_at,date,time,type,customer,pickup_time,note,status,paid_at,cancelled_at,order_total_chf,line_no,section,item,size,qty,unit_price_chf,line_total_chf,service,discount_chf,charged_chf,vat_rate,vat_chf,net_chf']
   for (const o of rows) {
     ;(o.lines || []).forEach((l, i) => {
       const qty = Number(l.qty) || 0
@@ -788,6 +956,12 @@ function downloadCsv() {
         qty,
         unit.toFixed(2),
         lineTotal.toFixed(2),
+        o.service || '',
+        Number(l.discountChf || 0).toFixed(2),
+        Number(l.chargedChf != null ? l.chargedChf : lineTotal).toFixed(2),
+        l.vatRate || '',
+        Number(l.vatChf || 0).toFixed(2),
+        Number(l.netChf != null ? l.netChf : lineTotal).toFixed(2),
       ].map(csvEscape).join(','))
     })
   }

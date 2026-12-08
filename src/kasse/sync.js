@@ -105,7 +105,14 @@ export function toPayload(order) {
       size: line.sizeDe || line.size || '',
       qty,
       unit_price_chf: unit,
-      line_total_chf: round2(unit * qty),
+      menu_line_chf: line.menuChf != null ? round2(line.menuChf) : round2(unit * qty),
+      discount_chf: round2(line.discountChf || 0),
+      charged_chf: line.chargedChf != null ? round2(line.chargedChf) : round2(unit * qty),
+      line_total_chf: line.chargedChf != null ? round2(line.chargedChf) : round2(unit * qty),
+      order_type: line.orderType || order.service || '',
+      vat_rate: line.vatRate || 0,
+      vat_chf: round2(line.vatChf || 0),
+      net_chf: line.netChf != null ? round2(line.netChf) : round2(unit * qty),
     }
   })
   return {
@@ -115,11 +122,15 @@ export function toPayload(order) {
     date: when.date,
     time: when.time,
     type: order.type === 'phone' ? 'phone' : 'walk-in',
+    service: order.service || '',
+    discount_chf: round2(order.discountChf || 0),
+    vat_chf: round2(order.vatChf || 0),
+    net_chf: round2(order.netChf || 0),
     customer: order.customer || '',
     pickup_time: order.pickup || '',
     note: order.note || '',
     item_count: lines.length,
-    total_chf: round2(lines.reduce((sum, line) => sum + line.line_total_chf, 0)),
+    total_chf: round2(lines.reduce((sum, line) => sum + line.charged_chf, 0)),
     status: order.status,
     payment_method: order.paymentMethod || '',
     tender_chf: round2(order.tender || order.total || 0),
@@ -128,6 +139,13 @@ export function toPayload(order) {
     cancelled_at: order.cancelledAt || '',
     lang: order.lang || '',
     device: order.device || '',
+    discounts: (order.discounts || []).map(discount => ({
+      name: discount.name || '',
+      percent: discount.percent,
+      amount_chf: round2(discount.amountChf || 0),
+      scope: discount.scope || '',
+      line_id: discount.lineId || '',
+    })),
     lines,
   }
 }
