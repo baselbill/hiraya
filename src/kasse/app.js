@@ -3,6 +3,7 @@ import rawMenu from 'kasse:menu'
 import { buildCatalog, money } from './menu.js'
 import { loadOrders, saveOrders, nextSeq, zurichDay, zurichTime } from './store.js'
 import { enqueueOrder, enqueueCorrection, endpointReady, flushQueue, queueLength, unlock, getSession, setSession } from './sync.js'
+import { viewportChange } from './viewport.js'
 
 const catalog = buildCatalog(rawMenu)
 const PICKUP = ['asap', '+15', '+30', '+45']
@@ -1004,15 +1005,35 @@ function fitScreen() {
     if (vv && vv.offsetTop) window.scrollTo(0, vv.offsetTop)
   } catch { /* the stylesheet fallback still fits the small viewport */ }
 }
-fitScreen()
-window.addEventListener('resize', () => {
-  fitScreen()
-  if (state.unlocked) render()
-})
-if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', fitScreen)
-  window.visualViewport.addEventListener('scroll', fitScreen)
+
+function textEditing() {
+  const el = document.activeElement
+  if (!el || el === document.body) return false
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'
 }
+
+let layoutWide = window.matchMedia('(min-width: 900px)').matches
+
+function onViewportChange() {
+  const wide = window.matchMedia('(min-width: 900px)').matches
+  const action = viewportChange({ editing: textEditing(), wide, wasWide: layoutWide })
+  if (!action.fit && !action.render) return
+  layoutWide = wide
+  if (action.fit) fitScreen()
+  if (action.render && state.unlocked) render()
+}
+
+function settleAfterEdit() {
+  setTimeout(() => onViewportChange(), 80)
+}
+
+fitScreen()
+window.addEventListener('resize', onViewportChange)
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', onViewportChange)
+  window.visualViewport.addEventListener('scroll', onViewportChange)
+}
+document.addEventListener('focusout', settleAfterEdit)
 window.addEventListener('online', () => { flushQueue().then(paintSync).catch(paintSync) })
 setInterval(() => { flushQueue().then(paintSync).catch(paintSync) }, 60000)
 
