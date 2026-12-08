@@ -621,7 +621,7 @@ function openView() {
 function detailView() {
   const o = state.orders.find(x => x.id === state.openId)
   if (!o) return `<div class="detail"><p>${esc(t('notFound'))}</p></div>`
-  const lines = o.lines.map(l => `<div class="line"><div><div class="who">${esc(l.name)}</div><div class="sz">${esc(lineSize(l) ? lineSize(l) + ' × ' : '× ')}${l.qty}${l.discount ? ` · ${esc(l.discount.name)}` : ''}</div></div><strong>${money(l.chargedChf != null ? l.chargedChf : l.unit * l.qty)}</strong></div>`).join('')
+  const lines = o.lines.map(l => `<div class="line"><div><div class="who">${esc(l.name)}</div><div class="sz">${esc(lineSize(l) ? lineSize(l) + ' × ' : '× ')}${l.qty}${l.discount ? ` · ${esc(l.discount.name)}` : ''}${l.note ? ` · ${esc(l.note)}` : ''}</div></div><strong>${money(l.chargedChf != null ? l.chargedChf : l.unit * l.qty)}</strong></div>`).join('')
   return `<div class="detail">
     <button type="button" class="wide-btn ghost" data-view="open">${esc(t('back'))}</button>
     <div class="hint">${esc(t('nr'))} ${o.seq} · ${esc(o.day)} ${zurichTime(o.createdAt)}${channelLabel(o) ? ` · ${esc(channelLabel(o))}` : ''}</div>
@@ -796,7 +796,7 @@ function receiptsView() {
       ${open.cashRounding ? `<p class="rounding">${esc(roundingText(open.cashRounding))}</p>` : ''}
       <p>${esc(channelLabel(open))} · ${esc(methodLabel(currentPay(open)))}</p>
       ${open.customer ? `<p>${esc(open.customer)}</p>` : ''}
-      ${(open.lines || []).map(line => `<div class="pay-line"><div>${esc(line.name)} · × ${line.qty}</div><b>${money(line.chargedChf)}</b></div>`).join('')}
+      ${(open.lines || []).map(line => `<div class="pay-line"><div>${esc(line.name)} · × ${line.qty}${line.note ? `<div class="note-line">${esc(line.note)}</div>` : ''}</div><b>${money(line.chargedChf)}</b></div>`).join('')}
       <p>${esc(t('discounts'))} ${money(open.discountChf)} · ${esc(t('vat'))} ${money(open.vatChf)}</p>
       ${(open.corrections || []).map(change => `<p>${esc(zurichTime(change.at))} ${esc(change.oldMethod)} → ${esc(change.newMethod)} ${esc(change.reason)} ${esc(change.note)}</p>`).join('')}
     </div>` : ''

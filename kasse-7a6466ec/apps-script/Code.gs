@@ -17,12 +17,12 @@ var ORDER_HEADERS = [
   'order_id', 'order_no', 'created_at', 'date', 'time', 'type', 'customer',
   'pickup_time', 'note', 'item_count', 'total_chf', 'status', 'paid_at',
   'cancelled_at', 'lang', 'device', 'payment_method',
-  'service', 'discount_chf', 'vat_chf', 'net_chf'
+  'service', 'discount_chf', 'vat_chf', 'net_chf', 'cash_rounding_chf'
 ];
 var LINE_HEADERS = [
   'order_id', 'order_no', 'date', 'line_no', 'section', 'item', 'size',
   'qty', 'unit_price_chf', 'line_total_chf', 'order_type', 'vat_rate',
-  'vat_chf', 'net_chf', 'discount_chf', 'charged_chf'
+  'vat_chf', 'net_chf', 'discount_chf', 'charged_chf', 'note'
 ];
 var PAYMENT_HEADERS = [
   'payment_id', 'order_id', 'created_at', 'date', 'method', 'amount_chf',
@@ -205,6 +205,7 @@ function validateOrder_(order) {
       if (Math.abs(Number(line.vat_chf) - vat) > 0.03) return 'bad vat';
     }
     if (!line.item || String(line.item).length > 160) return 'bad item';
+    if (String(line.note || '').length > 200) return 'line note too long';
     sum += charged;
     discountSum += discount;
   }
@@ -219,15 +220,7 @@ function writeOrder_(order) {
   var ss = ss_();
   var orders = ensureSheet_(ss, 'Orders', ORDER_HEADERS);
   var lines = ensureSheet_(ss, 'Order lines', LINE_HEADERS);
-  var row = [
-    String(order.order_id), String(order.order_no || ''), String(order.created_at || ''),
-    String(order.date), String(order.time || ''), order.type, String(order.customer || ''),
-    String(order.pickup_time || ''), String(order.note || ''), order.lines.length,
-    round2_(order.total_chf), order.status, String(order.paid_at || ''),
-    String(order.cancelled_at || ''), String(order.lang || ''), String(order.device || ''),
-    String(order.payment_method || ''), String(order.service || ''),
-    round2_(order.discount_chf || 0), round2_(order.vat_chf || 0), round2_(order.net_chf || 0)
-  ];
+  var row = orderCells_(order);
   var found = findRow_(orders, String(order.order_id));
   if (found) orders.getRange(found, 1, 1, row.length).setValues([row]);
   else orders.appendRow(row);
@@ -237,17 +230,36 @@ function writeOrder_(order) {
   }
   if (!order.lines.length) return;
   var lineRows = order.lines.map(function (line, index) {
-    return [
-      String(order.order_id), String(order.order_no || ''), String(order.date), index + 1,
-      String(line.section || ''), String(line.item), String(line.size || ''),
-      Number(line.qty), round2_(line.unit_price_chf), round2_(line.line_total_chf),
-      String(line.order_type || order.service || ''), Number(line.vat_rate || 0),
-      round2_(line.vat_chf || 0), round2_(line.net_chf || 0), round2_(line.discount_chf || 0),
-      round2_(line.charged_chf == null || line.charged_chf === '' ? line.line_total_chf : line.charged_chf)
-    ];
+    return lineCells_(order, line, index);
   });
   lines.getRange(lines.getLastRow() + 1, 1, lineRows.length, lineRows[0].length).setValues(lineRows);
   writeDiscounts_(ss, order);
+}
+
+function orderCells_(order) {
+  var rounding = Number(order.cash_rounding_chf);
+  return [
+    String(order.order_id), String(order.order_no || ''), String(order.created_at || ''),
+    String(order.date), String(order.time || ''), order.type, String(order.customer || ''),
+    String(order.pickup_time || ''), String(order.note || ''), order.lines.length,
+    round2_(order.total_chf), order.status, String(order.paid_at || ''),
+    String(order.cancelled_at || ''), String(order.lang || ''), String(order.device || ''),
+    String(order.payment_method || ''), String(order.service || ''),
+    round2_(order.discount_chf || 0), round2_(order.vat_chf || 0), round2_(order.net_chf || 0),
+    Number.isFinite(rounding) ? round2_(rounding) : 0
+  ];
+}
+
+function lineCells_(order, line, index) {
+  return [
+    String(order.order_id), String(order.order_no || ''), String(order.date), index + 1,
+    String(line.section || ''), String(line.item), String(line.size || ''),
+    Number(line.qty), round2_(line.unit_price_chf), round2_(line.line_total_chf),
+    String(line.order_type || order.service || ''), Number(line.vat_rate || 0),
+    round2_(line.vat_chf || 0), round2_(line.net_chf || 0), round2_(line.discount_chf || 0),
+    round2_(line.charged_chf == null || line.charged_chf === '' ? line.line_total_chf : line.charged_chf),
+    String(line.note || '')
+  ];
 }
 
 function writeDiscounts_(ss, order) {

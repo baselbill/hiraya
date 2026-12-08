@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addDays, rangeFor, closedDayDecision, expectedCash, summarize, voids, report, searchReceipts, groupByDate, round2, vatKey, csvDocument, attachRounding,
+  addDays, rangeFor, closedDayDecision, expectedCash, summarize, voids, report, searchReceipts, groupByDate, round2, vatKey, csvDocument, attachRounding, sheetToOrders,
 } from './books.js'
 
 const sale = (extra) => ({
@@ -108,6 +108,28 @@ test('cash rounding stays out of net and VAT and adjusts the drawer', () => {
   const merged = attachRounding([{ id: '1', total: 10.02 }], [cash])
   assert.equal(merged[0].cashRounding, -0.02)
   assert.equal(merged[0].cashPaid, 10)
+})
+
+test('a sheet order keeps the line note and cash rounding', () => {
+  const orders = sheetToOrders({
+    orders: [{
+      order_id: 'abc-12345', date: '2026-12-08', order_no: '4', total_chf: '10.02',
+      status: 'paid', payment_method: 'cash', service: 'takeout', discount_chf: '0',
+      vat_chf: '0.25', net_chf: '9.77', cash_rounding_chf: '-0.02',
+    }],
+    lines: [{
+      order_id: 'abc-12345', item: 'Miso', qty: '1', charged_chf: '10.02',
+      vat_rate: '0.026', vat_chf: '0.25', net_chf: '9.77', note: 'Käse extra',
+    }],
+    corrections: [],
+  })
+  assert.equal(orders[0].lines[0].note, 'Käse extra')
+  assert.equal(orders[0].cashRounding, -0.02)
+  const totals = summarize(orders)
+  assert.equal(totals.net, 10.02)
+  assert.equal(totals.rounding, -0.02)
+  assert.equal(totals.cashSales, 10)
+  assert.equal(totals.vat['0.026'].vat, 0.25)
 })
 
 test('a CSV keeps German letters for Excel', () => {
