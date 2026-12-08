@@ -604,6 +604,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .wide-btn { min-width: 160px; }
 .wide-btn.ink { background: var(--ink); color: var(--linen); }
 .wide-btn.ghost { background: var(--linen); color: var(--ink); border: 2px solid var(--ink); }
+.pay-back { align-self: flex-start; min-height: 52px; min-width: 148px; padding: 0 22px; font-size: 18px; }
 
 .ticket.collapsed .lines, .ticket.collapsed .fields { display: none; }
 .stage.order:not(.wide) .ticket.collapsed .foot { border-top: 0; }

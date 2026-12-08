@@ -6,6 +6,7 @@ import { enqueueOrder, enqueueCorrection, enqueueShift, enqueueMove, querySheet,
 import { viewportChange } from './viewport.js'
 import { sourceField } from './source.js'
 import { priceLines, sumPriced } from './price.js'
+import { payBackView, leaveChargeFields } from './pay.js'
 import { summarize, voids, rangeFor, addDays, report, searchReceipts, groupByDate, sheetToOrders, currentPay, vatKey, csvDocument } from './books.js'
 
 const catalog = buildCatalog(rawMenu)
@@ -541,7 +542,7 @@ function chargeView() {
   const list = rows.map(row => `<div class="pay-line"><div><b>${esc(row.line.name)}</b><div>${esc(lineExtra(row.line))} · × ${row.line.qty}</div></div><b>${money(row.charged)}</b></div>`).join('')
   const off = priced.discount > 0 ? `<div class="hint">${esc(t('discounts'))} ${discountLabel(priced.discount)}</div>` : ''
   const buttons = METHODS.map(method => `<button type="button" class="pay-${method}" data-pay="${method}">${esc(t(method))}</button>`).join('')
-  return payScreen(`<div class="hint">${esc(t('save'))}</div><div class="pay-lines">${list}</div>${off}<div class="sum">${money(priced.charged)}</div><div class="pay-methods">${buttons}</div>`)
+  return payScreen(`<button type="button" class="wide-btn ghost pay-back" data-back-order>${esc(t('back'))}</button><div class="hint">${esc(t('save'))}</div><div class="pay-lines">${list}</div>${off}<div class="sum">${money(priced.charged)}</div><div class="pay-methods">${buttons}</div>`)
 }
 
 function cashView() {
@@ -981,8 +982,9 @@ function bind() {
     else if (state.reasonFor === 'cancel') applyStatus('cancelled')
     else if (state.reasonFor === 'refund') applyStatus('refunded')
   })
+  app.querySelector('[data-back-order]')?.addEventListener('click', leaveCharge)
   app.querySelector('[data-back-pay]')?.addEventListener('click', () => {
-    state.view = state.reasonFor === 'change' && state.view === 'payconfirm' ? 'reason' : state.view === 'reason' ? 'paychange' : state.payMethod === 'cash' ? 'cash' : 'charge'
+    state.view = payBackView({ view: state.view, payMethod: state.payMethod, reasonFor: state.reasonFor })
     render()
   })
   app.querySelectorAll('[data-open]').forEach(btn => btn.addEventListener('click', () => {
@@ -1104,6 +1106,17 @@ function changeQty(id, dir) {
   if (!line) return
   line.qty += dir
   if (line.qty <= 0) state.lines = state.lines.filter(l => l.id !== id)
+  render()
+}
+
+function leaveCharge() {
+  const next = leaveChargeFields()
+  state.view = next.view
+  state.payMethod = next.payMethod
+  state.tender = next.tender
+  state.reason = next.reason
+  state.reasonNote = next.reasonNote
+  state.reasonFor = next.reasonFor
   render()
 }
 
