@@ -168,6 +168,7 @@ export function toPayload(order) {
       vat_rate: line.vatRate || 0,
       vat_chf: round2(line.vatChf || 0),
       net_chf: line.netChf != null ? round2(line.netChf) : round2(unit * qty),
+      note: String(line.note || '').trim().slice(0, 200),
     }
   })
   return {

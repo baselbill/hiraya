@@ -26,7 +26,7 @@ The passcode and the sync key stay in Script Properties. `Code.gs` checks types,
 
 ### Tab `Orders`
 
-`order_id`, `order_no`, `created_at` (ISO), `date`, `time`, `type` (blank on new orders; older rows may say `walk-in` or `phone`), `customer`, `pickup_time`, `note`, `item_count`, `total_chf`, `status` (`open`, `paid`, `cancelled`, or `refunded`), `paid_at`, `cancelled_at`, `lang`, `device`, `payment_method`, `service` (`dine-in`, `takeout`, or `delivery`), `discount_chf`, `vat_chf`, `net_chf`. A blank `type` is accepted. `walk-in` and `phone` are still accepted so older tablets keep syncing. Deploy this script before the till that leaves `type` blank.
+`order_id`, `order_no`, `created_at` (ISO), `date`, `time`, `type` (blank on new orders; older rows may say `walk-in` or `phone`), `customer`, `pickup_time`, `note`, `item_count`, `total_chf`, `status` (`open`, `paid`, `cancelled`, or `refunded`), `paid_at`, `cancelled_at`, `lang`, `device`, `payment_method`, `service` (`dine-in`, `takeout`, or `delivery`), `discount_chf`, `vat_chf`, `net_chf`, `cash_rounding_chf`. A blank `type` is accepted. `walk-in` and `phone` are still accepted so older tablets keep syncing. `cash_rounding_chf` is the last column. Older orders leave it blank and still post. Deploy this script before relying on the sheet for that figure; the till also works while the previous script simply ignores the field.
 
 ### Tab `Payments`
 
@@ -38,7 +38,7 @@ Append-only. `correction_id`, `order_id`, `created_at`, `date`, `old_method`, `n
 
 ### Tab `Order lines`
 
-`order_id`, `order_no`, `date`, `line_no`, `section`, `item`, `size`, `qty`, `unit_price_chf`, `line_total_chf`, `order_type`, `vat_rate`, `vat_chf`, `net_chf`, `discount_chf`, `charged_chf`. Size is the German label from the menu file. `unit_price_chf` stays the menu price. `charged_chf` is the amount after a discount. Older rows simply leave the new columns blank.
+`order_id`, `order_no`, `date`, `line_no`, `section`, `item`, `size`, `qty`, `unit_price_chf`, `line_total_chf`, `order_type`, `vat_rate`, `vat_chf`, `net_chf`, `discount_chf`, `charged_chf`, `note`. Size is the German label from the menu file. `unit_price_chf` stays the menu price. `charged_chf` is the amount after a discount. `note` is the last column, the note typed on that line, up to 200 characters. Older rows leave it blank. `setup` appends both new headers; existing columns stay in place.
 
 ### Tab `Discounts`
 

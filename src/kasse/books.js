@@ -61,7 +61,8 @@ export function currentPay(order) {
 
 function cashInDrawer(order) {
   if (order?.cashPaid != null && order.cashPaid !== '') return round2(order.cashPaid)
-  return round2(order?.total || 0)
+  const rounding = order?.cashRounding != null && order.cashRounding !== '' ? round2(order.cashRounding) : 0
+  return round2(Number(order?.total || 0) + rounding)
 }
 
 function roundingOf(order) {
@@ -260,6 +261,7 @@ export function sheetToOrders(payload) {
     service: row.service || '',
     type: row.type || '',
     note: row.note || '',
+    cashRounding: row.cash_rounding_chf != null && row.cash_rounding_chf !== '' ? Number(row.cash_rounding_chf) : 0,
     lines: lines.filter(line => String(line.order_id) === String(row.order_id)).map(line => ({
       name: line.item || '',
       qty: Number(line.qty) || 0,
@@ -270,6 +272,7 @@ export function sheetToOrders(payload) {
       netChf: Number(line.net_chf) || 0,
       discountChf: Number(line.discount_chf) || 0,
       size: line.size || '',
+      note: line.note || '',
     })),
     corrections: corrections.filter(change => String(change.order_id) === String(row.order_id)).map(change => ({
       at: change.created_at || '',
