@@ -7,6 +7,7 @@ import { viewportChange } from './viewport.js'
 import { sourceField } from './source.js'
 import { priceLines, sumPriced } from './price.js'
 import { payBackView, leaveChargeFields } from './pay.js'
+import { needsClearConfirm, freshTicket, CLEAR_LABEL, CLEAR_ASK, CLEAR_CANCEL, CLEAR_YES } from './ticket.js'
 import { summarize, voids, rangeFor, addDays, report, searchReceipts, groupByDate, sheetToOrders, currentPay, vatKey, csvDocument } from './books.js'
 
 const catalog = buildCatalog(rawMenu)
@@ -114,6 +115,7 @@ const state = {
   orderFixed: '',
   detailsOpen: false,
   lineEdit: null,
+  clearAsk: false,
   shifts: loadShifts(),
   shiftCash: '100',
   moveAmount: '',
@@ -360,6 +362,7 @@ function shell() {
     </div>
     ${state.sizeFor ? sizeSheet() : ''}
     ${state.bossPrompt ? bossSheet() : ''}
+    ${state.clearAsk ? clearAsk() : ''}
   </div>`
 }
 
@@ -448,7 +451,10 @@ function ticketInner(wide) {
   const metaLine = `<div class="vat-line" data-ticket-meta>${esc(meta)}</div>`
   return `<header>
       <div class="modes service">${services}</div>
-      <button type="button" class="details-chip" data-details>${esc(detailsSummary())}</button>
+      <div class="ticket-tools">
+        <button type="button" class="clear-order" data-clear>${esc(CLEAR_LABEL)}</button>
+        <button type="button" class="details-chip" data-details>${esc(detailsSummary())}</button>
+      </div>
     </header>
     <div class="lines">${lines || `<div class="empty">${esc(t('empty'))}</div>`}</div>
     <div class="foot">
@@ -456,6 +462,18 @@ function ticketInner(wide) {
       <div><div class="total">${money(priced.charged)}</div>${metaLine}</div>
       <button type="button" class="save" data-save ${state.lines.length && state.service ? '' : 'disabled'}>${esc(t('save'))}</button>
     </div>`
+}
+
+function clearAsk() {
+  return `<div class="boss-sheet" role="dialog" aria-modal="true">
+    <div class="sheet-card clear-ask">
+      <h2>${esc(CLEAR_ASK)}</h2>
+      <div class="clear-actions">
+        <button type="button" class="wide-btn ghost" data-clear-cancel>${esc(CLEAR_CANCEL)}</button>
+        <button type="button" class="wide-btn ink" data-clear-yes>${esc(CLEAR_YES)}</button>
+      </div>
+    </div>
+  </div>`
 }
 
 function detailsSheet() {
@@ -935,6 +953,9 @@ function bind() {
   app.querySelector('[data-customer]')?.addEventListener('input', (e) => { state.customer = e.target.value })
   app.querySelector('[data-note]')?.addEventListener('input', (e) => { state.note = e.target.value })
   app.querySelector('[data-cart]')?.addEventListener('click', () => { state.cartOpen = !state.cartOpen; render() })
+  app.querySelector('[data-clear]')?.addEventListener('click', requestClear)
+  app.querySelector('[data-clear-cancel]')?.addEventListener('click', () => { state.clearAsk = false; render() })
+  app.querySelector('[data-clear-yes]')?.addEventListener('click', applyClear)
   app.querySelector('[data-save]')?.addEventListener('click', beginCharge)
   app.querySelectorAll('[data-pay]').forEach(btn => btn.addEventListener('click', () => {
     state.payMethod = btn.dataset.pay
@@ -1106,6 +1127,30 @@ function changeQty(id, dir) {
   if (!line) return
   line.qty += dir
   if (line.qty <= 0) state.lines = state.lines.filter(l => l.id !== id)
+  render()
+}
+
+function requestClear() {
+  if (!needsClearConfirm(state.lines)) {
+    applyClear()
+    return
+  }
+  state.clearAsk = true
+  render()
+}
+
+function applyClear() {
+  const next = freshTicket()
+  state.lines = next.lines
+  state.orderDiscount = next.orderDiscount
+  state.orderFixed = next.orderFixed
+  state.note = next.note
+  state.customer = next.customer
+  state.pickup = next.pickup
+  state.service = next.service
+  state.detailsOpen = next.detailsOpen
+  state.lineEdit = next.lineEdit
+  state.clearAsk = false
   render()
 }
 

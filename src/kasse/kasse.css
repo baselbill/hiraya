@@ -273,10 +273,30 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .ticket header, .ticket .fields, .ticket .foot { flex-shrink: 0; }
 .modes + .modes { margin-top: 8px; }
 .modes.service button, .modes.presets button { min-height: 44px; font-size: 15px; }
-.details-chip {
-  width: 100%;
+.ticket-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.clear-order {
+  flex: 0 0 auto;
   min-height: 44px;
-  margin-top: 6px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 2px solid var(--line);
+  background: transparent;
+  color: #e4d5c0;
+  font-weight: 700;
+  font-size: 15px;
+}
+.clear-ask { color: var(--linen); }
+.clear-ask h2 { margin: 0; color: var(--linen); font-size: 24px; line-height: 1.25; }
+.clear-actions { display: flex; gap: 12px; }
+.clear-actions .wide-btn { flex: 1; min-height: 52px; font-size: 16px; white-space: nowrap; }
+.clear-actions .wide-btn.ink { background: transparent; color: var(--linen); border: 2px solid var(--linen); }
+.details-chip {
+  width: auto;
+  flex: 1 1 160px;
+  min-width: 140px;
+  min-height: 44px;
+  margin-top: 0;
   border-radius: 12px;
   border: 2px solid var(--line);
   background: transparent;
