@@ -65,9 +65,10 @@ export function summarize(orders, moves = [], starting = 0) {
   const sold = list.filter(order => order.status === 'paid' || order.status === 'refunded')
   const paid = list.filter(order => order.status === 'paid')
   const refunded = list.filter(order => order.status === 'refunded')
-  const gross = round2(sold.reduce((sum, order) => sum + Number(order.total || 0), 0))
+  const discountOf = order => Number(order.discountChf || order.discount_chf || 0)
+  const gross = round2(sold.reduce((sum, order) => sum + Number(order.total || 0) + discountOf(order), 0))
   const refunds = round2(refunded.reduce((sum, order) => sum + Number(order.total || 0), 0))
-  const discounts = round2(sold.reduce((sum, order) => sum + Number(order.discountChf || order.discount_chf || 0), 0))
+  const discounts = round2(sold.reduce((sum, order) => sum + discountOf(order), 0))
   const byMethod = { card: 0, twint: 0, cash: 0 }
   const byService = { 'dine-in': 0, takeout: 0, delivery: 0 }
   for (const order of paid) {
@@ -100,7 +101,7 @@ export function summarize(orders, moves = [], starting = 0) {
     gross,
     refunds,
     discounts,
-    net: round2(gross - refunds),
+    net: round2(gross - discounts - refunds),
     byMethod,
     byService,
     cashSales,
